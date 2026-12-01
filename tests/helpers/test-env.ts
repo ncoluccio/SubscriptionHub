@@ -89,7 +89,7 @@ export function parseProjectRef(value: string): string {
 
   if (!PROJECT_REF_PATTERN.test(ref)) {
     throw new UnsafeTestEnvironmentError(
-      `SUPABASE_PRODUCTION_PROJECT_REF no es válida ("${raw}"): debe ser la ref del proyecto de producción (solo letras minúsculas y dígitos, p. ej. "abcdefghijklmnopqrst") o su URL https://<ref>.supabase.co.`,
+      `SUPABASE_PRODUCTION_PROJECT_REF no es válida ("${raw}"): debe ser la ref del proyecto de producción (letras y dígitos, las mayúsculas se normalizan a minúsculas; p. ej. "abcdefghijklmnopqrst") o su URL https://<ref>.supabase.co.`,
     );
   }
   return ref;

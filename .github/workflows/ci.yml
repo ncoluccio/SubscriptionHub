@@ -59,6 +59,11 @@ jobs:
           SUPABASE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
           PRODUCTION_REF: ${{ vars.SUPABASE_PRODUCTION_PROJECT_REF }}
         run: |
+          # Se eliminan los espacios en blanco antes de comprobar, igual que hace la guardia
+          # (readVariable recorta): un valor con solo espacios cuenta como ausente.
+          SUPABASE_URL="$(printf '%s' "$SUPABASE_URL" | tr -d '[:space:]')"
+          SUPABASE_KEY="$(printf '%s' "$SUPABASE_KEY" | tr -d '[:space:]')"
+          PRODUCTION_REF="$(printf '%s' "$PRODUCTION_REF" | tr -d '[:space:]')"
           if [ -z "$SUPABASE_URL" ] && [ -z "$SUPABASE_KEY" ]; then
             echo "has-supabase=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Sin secretos de Supabase de pruebas: el job integration se omite."
