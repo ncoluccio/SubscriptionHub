@@ -59,14 +59,14 @@ Reglas no negociables:
 ## Comandos (disponibles desde la etapa 1)
 
 ```bash
-npm run dev          # servidor de desarrollo
-npm run lint         # ESLint
-npm run typecheck    # tsc --noEmit
+npm run dev               # servidor de desarrollo
+npm run lint              # ESLint
+npm run typecheck         # tsc --noEmit
 npm run test              # Vitest: unitarios (sin red ni credenciales)
 npm run test:coverage     # unitarios con cobertura (umbral 90 % en src/lib/domain/)
 npm run test:integration  # Vitest: RLS contra el proyecto Supabase de pruebas (requiere variables)
 npm run test:e2e          # Playwright
-npm run build        # build de producción
+npm run build             # build de producción
 ```
 
 ## Estilo de trabajo

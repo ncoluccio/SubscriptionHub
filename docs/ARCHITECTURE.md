@@ -175,8 +175,8 @@ export async function createSubscription(input: unknown): Promise<ActionResult<S
 **Dominio** (`src/lib/domain`)
 
 - `money.ts`: `toCents`, `fromCents`, `formatEUR`.
-- `billing.ts`: `annualCostCents(amountCents, cycle)` (entero, RN-01), `monthlyFromAnnualCents(annualCents)` (divide entre 12 y redondea half-up; solo para mostrar, RN-04), `getNextRenewalDate(startDate, cycle, today)` (`null` si no está `active`, RN-07), `isRenewalWithin(date, today, days)` (límites incluidos), `summarizeSpending(subscriptions)` (suma de costes anuales de las `active`, total y por categoría, RN-02, RN-03).
-- Regla de agregación (RN-04): se suman siempre costes anuales en céntimos enteros y se divide entre 12 una sola vez, sobre el total, al mostrar. Nunca se suman equivalentes mensuales ya redondeados.
+- `billing.ts`: `annualCostCents(amountCents, cycle)` (entero, RN-01), `monthlyFromAnnualCents(annualCents)` (divide entre 12 y redondea half-up; solo para mostrar, RN-04), `getNextRenewalDate(startDate, cycle, status, today)` (`null` si `status` no es `active`, RN-07; si no, RN-05/RN-06), `isRenewalWithin(date, today, days)` (límites incluidos), `summarizeSpending(subscriptions)` (suma de costes anuales de las `active`, total y por categoría, RN-02, RN-03).
+- Regla de agregación (RN-04): se suman siempre costes anuales en céntimos enteros y se divide entre 12 una sola vez, sobre el total, al mostrar. Nunca se suman equivalentes mensuales ya redondeados. El mensual por categoría se redondea por separado, así que la suma de las barras puede diferir del total mensual en hasta 1 céntimo por categoría; el total es la referencia (RN-03).
 - `dates.ts`: `todayInMadrid()`, `addMonthsClamped`, formato en español.
 
 ## 6. Tema, idioma y UI
@@ -196,9 +196,13 @@ export async function createSubscription(input: unknown): Promise<ActionResult<S
 
 Entornos: local (`.env.local`), CI (GitHub Secrets), producción (variables de Vercel). Se recomienda un proyecto Supabase de pruebas separado del de producción (el plan gratuito permite dos).
 
+Pruebas de integración y E2E: no usan variables propias. `npm run test:integration` y `npm run test:e2e` leen `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` apuntando al **proyecto Supabase de pruebas** (en local, en `.env.local`; nunca al de producción). Solo usan la clave publicable/anon, nunca `service_role`: cada test crea sus propios usuarios con email único (`<prefijo>+<timestamp>@example.test`) mediante `signUp`, lo que requiere la confirmación de email desactivada en ese proyecto (§4), y opera con la sesión de cada usuario.
+
+Secretos de GitHub (Settings → Secrets and variables → Actions), con los valores del proyecto de pruebas: `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. `NEXT_PUBLIC_SITE_URL` y `E2E_BASE_URL` no son secretos: en CI se fijan a `http://localhost:3000` en el propio workflow.
+
 ## 8. CI/CD
 
 - GitHub Actions (`ci.yml`): `npm ci` → lint → typecheck → test (unitarios) → build en cada push y PR, sin depender de secretos.
-- Jobs `integration` (`npm run test:integration`) y `e2e` (`npm run test:e2e`) que se ejecutan solo si existen los secretos del proyecto Supabase de pruebas; si no existen, el job se omite entero (condición `if` del job), nunca con `.skip` dentro de los tests.
+- Jobs `integration` (`npm run test:integration`) y `e2e` (`npm run test:e2e`) que se ejecutan solo si existen los secretos `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (§7); si no existen, el job se omite entero (condición `if` del job), nunca con `.skip` dentro de los tests. Como el contexto `secrets` no está disponible en el `if` de un job, un job previo comprueba si los secretos están definidos y expone el resultado como `output`, que usan los `if` de `integration` y `e2e`.
 - Scripts: `test` = Vitest solo sobre `tests/unit/` (no necesita red ni credenciales); `test:coverage` = lo mismo con `@vitest/coverage-v8` y umbral del 90 % de líneas en `src/lib/domain/` (falla si no se alcanza); `test:integration` = Vitest sobre `tests/integration/` (requiere las variables del proyecto de pruebas y falla con un mensaje claro si faltan).
 - Vercel conectado al repositorio: despliegue de producción desde la rama principal.

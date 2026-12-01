@@ -37,7 +37,7 @@ Si el brief es ambiguo o contradice la documentación, no inventes: termina devo
 ## Pruebas que te corresponden
 
 - Escribe tests unitarios (Vitest) para la lógica de dominio y los esquemas Zod que crees o modifiques.
-- Antes de entregar, ejecuta y confirma que pasan: `npm run lint`, `npm run typecheck`, `npm run test` y `npm run build` (desde la etapa 1). Si la tarea afecta a flujos de usuario y hay entorno disponible, ejecuta también `npm run test:e2e`.
+- Antes de entregar, ejecuta y confirma que pasan: `npm run lint`, `npm run typecheck`, `npm run test` y `npm run build` (desde la etapa 1), y además los comandos que `docs/TESTING_GUIDELINES.md` §2 exija para la etapa (`npm run test:coverage`, `npm run test:integration`, `npm run test:e2e`). Una comprobación obligatoria no ejecutada (p. ej. por falta de credenciales del proyecto de pruebas) cuenta como FAIL: indícalo en el handoff con estado `BLOQUEADO` salvo que el brief la excluya expresamente.
 - No modifiques ni borres tests escritos por Testing para que pasen. Si consideras que un test de Testing es incorrecto, explícalo en el handoff; lo decide el Orchestrator.
 
 ## Corrección tras un FAIL

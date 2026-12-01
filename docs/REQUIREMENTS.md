@@ -45,7 +45,7 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 - RF-05.2 Gasto anual estimado = suma de los costes anuales de las suscripciones activas (RN-01, RN-02, RN-03).
 - RF-05.3 Número de suscripciones por estado.
 - RF-05.4 Próximas renovaciones: suscripciones activas cuya próxima renovación está entre hoy y hoy + 30 días, **ambos límites incluidos** (0 a 30 días; a 31 días queda fuera), ordenadas por fecha ascendente.
-- RF-05.5 Gráfico de gasto mensual por categoría (Recharts).
+- RF-05.5 Gráfico de gasto mensual por categoría (Recharts); cada barra = coste anual de la categoría / 12 (RN-03). Su suma puede diferir del gasto mensual total por redondeo; el total (RF-05.1) es la referencia.
 - RF-05.6 Total pagado registrado en el mes en curso.
 - RF-05.7 Estado vacío con llamada a la acción si no hay suscripciones.
 
@@ -68,7 +68,7 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 |---|---|
 | RN-01 | Coste anual de una suscripción, en céntimos enteros: mensual = importe × 12; trimestral = importe × 4; semestral = importe × 2; anual = importe × 1. Su equivalente mensual es coste anual / 12. |
 | RN-02 | Los totales del dashboard incluyen **solo** suscripciones `active`. `paused` y `cancelled` no suman. |
-| RN-03 | Gasto anual estimado = suma de los costes anuales (RN-01). Gasto mensual estimado = gasto anual estimado / 12. El gasto mensual por categoría se calcula igual, con la suma de costes anuales de cada categoría / 12. |
+| RN-03 | Gasto anual estimado = suma de los costes anuales (RN-01). Gasto mensual estimado = gasto anual estimado / 12. El gasto mensual por categoría se calcula igual, con la suma de costes anuales de cada categoría / 12. Como cada valor mensual se redondea por separado (RN-04), la suma de los mensuales por categoría mostrados puede diferir del gasto mensual total en hasta 1 céntimo por categoría; el total es la referencia (p. ej. dos categorías con 10,00 € trimestral cada una: 3,33 € + 3,33 € = 6,66 € frente a un total de 6,67 €). |
 | RN-04 | Los importes se convierten a céntimos enteros y se agregan siempre como costes anuales (enteros, sin pérdida). La única división (/ 12, para valores mensuales) se hace al final, sobre el total ya sumado, y se redondea half-up al céntimo solo al mostrar. Ejemplo: 10,00 € trimestral → 4.000 céntimos/año → 40,00 €/año y 3,33 €/mes (333,33… redondeado); tres suscripciones de 10,00 € trimestral → 12.000 céntimos/año → 120,00 €/año y 10,00 €/mes. |
 | RN-05 | Próxima renovación = primera fecha `fecha_inicio + n × periodo` (n ≥ 0) que sea ≥ hoy. Se calcula, no se almacena. |
 | RN-06 | Si el día de inicio no existe en el mes destino (p. ej. 31), se usa el último día del mes. Se calcula siempre desde la fecha de inicio para no acumular desfase (inicio mensual 31 ene 2028 → 29 feb 2028 → 31 mar 2028 → 30 abr 2028). |

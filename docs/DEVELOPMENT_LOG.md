@@ -50,3 +50,14 @@ Notas: H1–H9 de la iteración 1 resueltos. Menores pendientes, a decidir por e
 
 ### 2026-12-01 · Etapa 0 · Orchestrator · Cierre
 Resultado: etapa 0 completada; `ROADMAP.md` actualizado (estado "Completada" y criterios marcados).
+
+### 2026-12-01 · Etapa 0 · Tarea 0.2 · Develop · Iteración 1
+Resultado: LISTO PARA REVISIÓN.
+Comandos: `git status --short` → 5 archivos `M`; `git diff --stat` → 15+ / 11−; `git check-ignore -v .env.example` → exit 1; `find . -path ./.git -prune -o \( -name package.json -o -name 'next.config.*' -o -name src \) -print` → sin resultados; grep de `getNextRenewalDate`, `166,6`, `service_role`, variables y scripts → coherentes. lint/typecheck/test/build → no aplican (sin `package.json`).
+Notas: tarea abierta a petición del usuario para corregir los 5 hallazgos menores del informe `etapa-00-configuracion-iter-2.md`. Cambios en `.claude/agents/develop.md` (comandos exigidos por etapa), `docs/ARCHITECTURE.md` (§5 firma `getNextRenewalDate(startDate, cycle, status, today)` y nota de agregación; §7/§8 variables y secretos de integración/E2E, sin `service_role`), `docs/REQUIREMENTS.md` (RN-03, RF-05.5), `docs/TESTING_GUIDELINES.md:39` y `CLAUDE.md` (alineación). Orchestrator verificó el diff con `git status`/`git diff --stat`.
+
+### 2026-12-01 · Etapa 0 · Tarea 0.2 · Testing · Iteración 1
+Resultado: PASS (2 hallazgos menores no bloqueantes).
+Comandos: `git status --short` / `git diff --stat` / `git diff` → 5 archivos permitidos, 15+/11−; `git diff HEAD --stat -- .gitignore .env.example` → sin cambios; frontmatter de `develop.md`/`testing.md` → OK; `git check-ignore -v .env` → exit 0; `.env.local` → exit 0; `.env.example` → exit 1; `cat .env.example` → sin valores reales; `find` de archivos de Next.js (sin `.git`) → sin resultados; grep de firma, `service_role`, variables y secretos → coherentes; `cat -A` del bloque de comandos de `CLAUDE.md` → alineado; cálculos a mano → 3,33 €; 6,66 € vs 6,67 €; 1,67 €. lint/typecheck/test/build → no aplican.
+Informe: docs/test-reports/etapa-00-menores-iter-1.md
+Notas: menores nuevos, aplazados a la etapa 1 como sugiere Testing: `ARCHITECTURE.md:197` dice "se recomienda" un proyecto Supabase de pruebas pero la línea 199 lo hace obligatorio; `README.md:46` no indica que `.env.local` debe apuntar al proyecto de pruebas para `test:integration`/`test:e2e`. Verificación del Orchestrator tras PASS: `git status` / `git diff --stat` → Testing solo añadió `docs/test-reports/etapa-00-menores-iter-1.md`.

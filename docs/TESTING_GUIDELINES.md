@@ -36,7 +36,7 @@ Si una comprobación obligatoria no puede ejecutarse (p. ej. faltan credenciales
 - Coste anual y equivalente mensual para las 4 periodicidades (RN-01), incluyendo importes no divisibles. Valores esperados obligatorios (RN-04):
   - 10,00 € trimestral → coste anual 4.000 céntimos (40,00 €); equivalente mensual mostrado 3,33 €.
   - Tres suscripciones activas de 10,00 € trimestral → gasto anual 12.000 céntimos (120,00 €); gasto mensual 10,00 € (no 9,99 €).
-  - 10,00 € semestral → 2.000 céntimos/año; mensual mostrado 1,67 € (166,67 redondeado half-up).
+  - 10,00 € semestral → 2.000 céntimos/año; mensual mostrado 1,67 € (166,66… redondeado half-up).
 - Gasto mensual y anual: solo `active` suma; `paused` y `cancelled` no (RN-02, RN-03); el mensual se obtiene dividiendo el anual total entre 12, no sumando mensuales redondeados (RN-04).
 - Próxima renovación: inicio futuro (= fecha de inicio), inicio hoy (= hoy), inicio pasado, fin de mes (31 → 28/29/30), año bisiesto (inicio mensual 31 ene 2028 → 29 feb 2028 → 31 mar 2028), cambio de año, las 4 periodicidades (RN-05, RN-06); `paused`/`cancelled` → sin próxima renovación (RN-07).
 - Próximas renovaciones en 30 días: límites 0 y 30 incluidos, 31 excluido, excluye pausadas/canceladas (RF-05.4, RN-07).
