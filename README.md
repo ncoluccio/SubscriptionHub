@@ -48,7 +48,7 @@ npm install
 npm run dev
 ```
 
-Scripts: `lint`, `typecheck`, `test`, `test:e2e`, `build`.
+Scripts: `lint`, `typecheck`, `test` (unitarios), `test:coverage` (unitarios con cobertura ≥ 90 % en el dominio), `test:integration` (RLS contra un proyecto Supabase de pruebas), `test:e2e`, `build`.
 
 ## Seguridad
 

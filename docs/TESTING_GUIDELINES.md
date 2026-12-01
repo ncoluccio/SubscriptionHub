@@ -7,8 +7,8 @@ Documento mantenido por el agente **Testing**. **Develop debe cumplirlo**: una e
 | Nivel | Herramienta | Ubicación | Qué cubre |
 |---|---|---|---|
 | Estático | ESLint, `tsc --noEmit` | — | Errores de tipos y estilo |
-| Unitario | Vitest | `tests/unit/` | `src/lib/domain/*`, esquemas Zod, utilidades |
-| Integración | Vitest | `tests/integration/` | RLS y restricciones de BD contra un proyecto Supabase de pruebas |
+| Unitario | Vitest (`npm run test`; cobertura con `npm run test:coverage`) | `tests/unit/` | `src/lib/domain/*`, esquemas Zod, utilidades |
+| Integración | Vitest (`npm run test:integration`) | `tests/integration/` | RLS y restricciones de BD contra un proyecto Supabase de pruebas |
 | E2E | Playwright | `tests/e2e/` | Flujos de usuario en navegador |
 | Build | `next build` | — | Que la app compila para producción |
 
@@ -19,36 +19,42 @@ Documento mantenido por el agente **Testing**. **Develop debe cumplirlo**: una e
 | 0 | — | — | — | — | — | — | Revisión documental (ver §6) |
 | 1 | ✔ | ✔ | ✔ (smoke) | — | ✔ | ✔ (smoke) | CI configurada |
 | 2 | ✔ | ✔ | ✔ | ✔ | ✔ | — | Revisión de migraciones y políticas |
-| 3–7 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (flujos de la etapa) | — |
+| 3–4, 6 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (flujos de la etapa) | — |
+| 5, 7 | ✔ | ✔ | ✔ + cobertura | ✔ | ✔ | ✔ (flujos de la etapa) | — |
 | 8 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (responsive y tema) | Revisión de accesibilidad |
 | 9 | ✔ | ✔ | ✔ + cobertura | ✔ | ✔ | ✔ (suite completa) | `npm audit`, búsqueda de secretos |
 | 10 | — | — | — | — | ✔ (Vercel) | ✔ (smoke contra producción) | URL pública accesible |
 | 11 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | Documentación de entrega |
 
+Correspondencia con comandos: unit = `npm run test`; cobertura = `npm run test:coverage` (umbral 90 % de líneas en `src/lib/domain/`); integración RLS = `npm run test:integration`; E2E = `npm run test:e2e`.
+
 Si una comprobación obligatoria no puede ejecutarse (p. ej. faltan credenciales del proyecto de pruebas), el resultado es `NO EJECUTADO` y el veredicto es `FAIL`, salvo que el brief del Orchestrator la excluya expresamente indicando el motivo.
 
 ## 3. Pruebas obligatorias
 
-### Unitarias (dominio) — cobertura ≥ 90 % de líneas en `src/lib/domain/`
-- Equivalente mensual para las 4 periodicidades, incluyendo importes no divisibles (p. ej. 10,00 € trimestral).
-- Gasto mensual y anual: solo `active` suma; `paused` y `cancelled` no (RN-02, RN-03).
-- Próxima renovación: inicio futuro (= fecha de inicio), inicio hoy (= hoy), inicio pasado, fin de mes (31 → 28/29/30), año bisiesto, cambio de año, las 4 periodicidades (RN-05, RN-06).
-- Próximas renovaciones en 30 días: límites 0 y 30 incluidos, 31 excluido, excluye pausadas/canceladas (RN-07).
+### Unitarias (dominio) — cobertura ≥ 90 % de líneas en `src/lib/domain/` (`npm run test:coverage`)
+- Coste anual y equivalente mensual para las 4 periodicidades (RN-01), incluyendo importes no divisibles. Valores esperados obligatorios (RN-04):
+  - 10,00 € trimestral → coste anual 4.000 céntimos (40,00 €); equivalente mensual mostrado 3,33 €.
+  - Tres suscripciones activas de 10,00 € trimestral → gasto anual 12.000 céntimos (120,00 €); gasto mensual 10,00 € (no 9,99 €).
+  - 10,00 € semestral → 2.000 céntimos/año; mensual mostrado 1,67 € (166,67 redondeado half-up).
+- Gasto mensual y anual: solo `active` suma; `paused` y `cancelled` no (RN-02, RN-03); el mensual se obtiene dividiendo el anual total entre 12, no sumando mensuales redondeados (RN-04).
+- Próxima renovación: inicio futuro (= fecha de inicio), inicio hoy (= hoy), inicio pasado, fin de mes (31 → 28/29/30), año bisiesto (inicio mensual 31 ene 2028 → 29 feb 2028 → 31 mar 2028), cambio de año, las 4 periodicidades (RN-05, RN-06); `paused`/`cancelled` → sin próxima renovación (RN-07).
+- Próximas renovaciones en 30 días: límites 0 y 30 incluidos, 31 excluido, excluye pausadas/canceladas (RF-05.4, RN-07).
 - Dinero: conversión a céntimos, redondeo, formato `es-ES` EUR.
 - `todayInMadrid` con reloj simulado cerca de medianoche UTC (RN-08).
 
 ### Unitarias (esquemas Zod)
-- Categoría: nombre vacío, solo espacios, 51 caracteres, color inválido.
+- Categoría: nombre vacío, solo espacios, 51 caracteres, color inválido, color hex válido pero fuera de la paleta (RF-02.6).
 - Suscripción: importe 0, negativo, 3 decimales, > 99.999,99; periodicidad/estado inválidos; nombre > 100; notas > 500; fecha inválida.
 - Pago: fecha futura, importe ≤ 0.
 - Mensajes de error en español.
 
-### Integración (RLS) — proyecto Supabase de pruebas, dos usuarios
+### Integración (RLS) — proyecto Supabase de pruebas, dos usuarios (`npm run test:integration`)
 - Usuario B no puede leer, actualizar ni borrar categorías, suscripciones ni pagos de A.
 - Usuario B no puede insertar filas con `user_id` de A.
 - Usuario B no puede asociar una suscripción a una categoría de A ni un pago a una suscripción de A.
 - Sin sesión (anon) no se lee nada.
-- Restricciones de BD: importe ≤ 0 rechazado, nombre de categoría duplicado (mayúsculas distintas) rechazado, borrar categoría → `category_id` null, borrar suscripción → pagos borrados.
+- Restricciones de BD: importe ≤ 0 rechazado, nombre de categoría duplicado (mayúsculas distintas) rechazado, `status`/`cancelled_at` incoherentes rechazados, borrar categoría → `category_id` null, borrar suscripción → pagos borrados.
 
 ### E2E (Playwright) — flujos críticos
 - Registro → dashboard vacío; logout; login; acceso a ruta protegida sin sesión redirige a `/login`.
@@ -64,7 +70,7 @@ Cada E2E crea su propio usuario con email único (`e2e+<timestamp>@example.test`
 ## 4. Reglas para Develop
 
 1. Todo cambio en `src/lib/domain/` o en un esquema Zod incluye sus tests unitarios.
-2. Ejecutar antes de entregar: `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, y reportar la salida real.
+2. Ejecutar antes de entregar: `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, y además los comandos que §2 exija para la etapa (`test:coverage`, `test:integration`, `test:e2e`), y reportar la salida real. `npm run test` no depende de red ni credenciales; las pruebas que las necesitan van en `test:integration`/`test:e2e`.
 3. Sin `any`, `@ts-ignore`, `eslint-disable` ni `.skip`/`.only` en tests sin justificación aceptada por el Orchestrator.
 4. Validación Zod en servidor en todas las Server Actions; nunca aceptar `user_id` del cliente.
 5. RLS activado en toda tabla nueva, con políticas para las 4 operaciones.

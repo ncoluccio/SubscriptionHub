@@ -30,3 +30,23 @@ Notas: comprobación del Orchestrator, no sustituye a la revisión de Testing.
 Resultado: NO EJECUTADO (la etapa sigue abierta, sin veredicto).
 Comandos: invocación `Agent` con `subagent_type: "testing"` → error real: `Agent type 'testing' not found. Available agents: claude, claude-code-guide, Explore, general-purpose, Plan, statusline-setup, web-fetch`.
 Notas: Claude Code carga `.claude/agents/` al iniciar la sesión y los agentes se crearon durante esta sesión. No se simuló la revisión con otro tipo de agente. Pendiente: reiniciar la sesión de Claude Code y volver a invocar a Testing para la revisión documental de la etapa 0.
+
+### 2026-12-01 · Etapa 0 · Tarea 0.1 · Testing · Iteración 1
+Resultado: FAIL (1 hallazgo mayor, 8 menores).
+Comandos: `test -f` + `git ls-files` sobre los 12 archivos → OK; lectura de frontmatter de `develop.md`/`testing.md` → OK; `git check-ignore -v .env` → exit 0 (`.gitignore:30`); `git check-ignore -v .env.local` → exit 0 (`.gitignore:31`); `git check-ignore -v .env.example` → exit 1 (no ignorado); búsqueda de secretos en `.env.example` → sin coincidencias; verificación de RN-06 con `date -d` + node → ejemplos correctos; `find` (sin `.git`) de `package.json`, `next.config.*`, `src`, etc. → sin resultados; revisión de coherencia entre documentos → ERROR.
+Informe: docs/test-reports/etapa-00-configuracion-iter-1.md
+Notas: H1 (mayor) — RN-04 ("céntimos enteros", "redondeo solo al mostrar") contradecía RN-01/RN-03 (3 × 10,00 € trimestral daba 9,99 € o 10,00 €/mes). H2–H9 menores (scripts de integración y cobertura, RLS, defaults/checks, paleta, próxima renovación de suscripciones no activas, año en RN-06, rutas de Testing). Testing solo creó su informe (verificado con `git status` por el Orchestrator).
+
+### 2026-12-01 · Etapa 0 · Tarea 0.1 · Develop · Iteración 2
+Resultado: LISTO PARA REVISIÓN.
+Comandos: `git status --short` / `git diff --stat` → 8 archivos de documentación (76+ / 57−); `find . -path ./.git -prune -o \( -name package.json -o -name 'next.config.*' -o -name src \) -print` → sin resultados; grep de RN-01..RN-13 en ROADMAP → todas presentes; grep de `test:coverage`/`test:integration` → coherentes; grep de formulaciones antiguas → ninguna.
+Notas: corrige H1–H9 en `REQUIREMENTS`, `ARCHITECTURE`, `TESTING_GUIDELINES`, `ROADMAP` (etapas 1, 2, 4, 5, 7, 9), `AGENT_WORKFLOW`, `.claude/agents/testing.md`, `CLAUDE.md` (Comandos) y `README.md`, con autorización expresa del Orchestrator para esta tarea. Cálculo de dinero unificado: suma en céntimos anuales enteros, una única división entre 12 sobre el total, half-up solo al mostrar. Nuevos scripts previstos: `test:integration`, `test:coverage`. Orchestrator verificó el diff con `git status`/`git diff --stat`.
+
+### 2026-12-01 · Etapa 0 · Tarea 0.1 · Testing · Iteración 2
+Resultado: PASS (5 hallazgos menores no bloqueantes).
+Comandos: `test -f` sobre los 12 archivos → OK; `git status --short` / `git diff --stat` → 8 archivos, 76+/57−, coincide con el handoff; frontmatter (od + awk + node) → OK; `git check-ignore -v .env` → exit 0; `.env.local` → exit 0; `.env.example` → exit 1; búsqueda de secretos en `.env.example` → sin coincidencias; `find` de archivos de Next.js/código (sin `.git`) → sin resultados; grep de formulaciones antiguas → solo en el informe de la iteración 1; grep de scripts `test:*` → coherentes; referencias RN/RF/RNF → todas existen; cálculos de RN-06 y de dinero con node → correctos (3,33 €; 10,00 €/mes; 120,00 €/año; 1,67 €).
+Informe: docs/test-reports/etapa-00-configuracion-iter-2.md
+Notas: H1–H9 de la iteración 1 resueltos. Menores pendientes, a decidir por el usuario: `develop.md:40` no cita `test:coverage`/`test:integration` y condiciona `test:e2e`; variables/secretos de `test:integration` sin nombrar en ARCHITECTURE §7/§8; firma de `getNextRenewalDate` sin `status`; suma de barras por categoría puede diferir ±1 céntimo del total (no documentado); detalles cosméticos en `CLAUDE.md` y `TESTING_GUIDELINES.md:39`. Verificación del Orchestrator tras PASS: `git status` / `git diff --stat` → Testing solo añadió `docs/test-reports/etapa-00-configuracion-iter-2.md` (el diff de documentos no cambió respecto al de Develop).
+
+### 2026-12-01 · Etapa 0 · Orchestrator · Cierre
+Resultado: etapa 0 completada; `ROADMAP.md` actualizado (estado "Completada" y criterios marcados).

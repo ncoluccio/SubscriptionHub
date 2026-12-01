@@ -19,13 +19,14 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 
 ### RF-02 Categorías
 - RF-02.1 Listar las categorías propias.
-- RF-02.2 Crear categoría con nombre (1–50 caracteres) y color (hex de una paleta predefinida).
+- RF-02.2 Crear categoría con nombre (1–50 caracteres) y color elegido de la paleta predefinida (RF-02.6).
 - RF-02.3 Editar nombre y color.
 - RF-02.4 Eliminar categoría con confirmación; sus suscripciones quedan como "Sin categoría".
 - RF-02.5 El nombre es único por usuario sin distinguir mayúsculas/minúsculas.
+- RF-02.6 Paleta predefinida de colores (hex en minúsculas): rojo `#ef4444`, naranja `#f97316`, amarillo `#eab308`, verde `#22c55e`, turquesa `#14b8a6`, azul `#3b82f6`, violeta `#8b5cf6`, rosa `#ec4899`. Cualquier otro valor se rechaza. "Sin categoría" se muestra en gris `#94a3b8`, que no es seleccionable.
 
 ### RF-03 Suscripciones
-- RF-03.1 Listar suscripciones propias con nombre, categoría, importe, periodicidad, estado y próxima renovación.
+- RF-03.1 Listar suscripciones propias con nombre, categoría, importe, periodicidad, estado y próxima renovación. La próxima renovación solo se muestra para suscripciones `active`; para `paused` y `cancelled` se muestra "—" (también en el detalle).
 - RF-03.2 Crear suscripción: nombre (1–100), importe (> 0 y ≤ 99.999,99 €, máx. 2 decimales), periodicidad, fecha de inicio, categoría opcional, estado (por defecto activa), notas opcionales (≤ 500).
 - RF-03.3 Editar cualquier campo.
 - RF-03.4 Cambiar estado: activa, pausada, cancelada.
@@ -40,10 +41,10 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 - RF-04.4 Eliminar un pago con confirmación.
 
 ### RF-05 Dashboard
-- RF-05.1 Gasto mensual estimado (suma de equivalentes mensuales de suscripciones activas).
-- RF-05.2 Gasto anual estimado (gasto mensual × 12).
+- RF-05.1 Gasto mensual estimado = gasto anual estimado / 12 (RN-03, RN-04).
+- RF-05.2 Gasto anual estimado = suma de los costes anuales de las suscripciones activas (RN-01, RN-02, RN-03).
 - RF-05.3 Número de suscripciones por estado.
-- RF-05.4 Próximas renovaciones: suscripciones activas que se renuevan en los próximos 30 días, ordenadas por fecha.
+- RF-05.4 Próximas renovaciones: suscripciones activas cuya próxima renovación está entre hoy y hoy + 30 días, **ambos límites incluidos** (0 a 30 días; a 31 días queda fuera), ordenadas por fecha ascendente.
 - RF-05.5 Gráfico de gasto mensual por categoría (Recharts).
 - RF-05.6 Total pagado registrado en el mes en curso.
 - RF-05.7 Estado vacío con llamada a la acción si no hay suscripciones.
@@ -51,7 +52,7 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 ### RF-06 Búsqueda y filtros
 - RF-06.1 Buscar suscripciones por nombre (sin distinguir mayúsculas ni acentos).
 - RF-06.2 Filtrar por categoría, estado y periodicidad (combinables).
-- RF-06.3 Ordenar por nombre, importe o próxima renovación.
+- RF-06.3 Ordenar por nombre, importe o próxima renovación (al ordenar por próxima renovación, las `paused` y `cancelled`, que no tienen, van al final).
 - RF-06.4 Los filtros se reflejan en la URL (query params) para poder compartir/recargar.
 
 ### RF-07 Experiencia de usuario
@@ -65,13 +66,13 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 
 | ID | Regla |
 |---|---|
-| RN-01 | Equivalente mensual: mensual = importe; trimestral = importe / 3; semestral = importe / 6; anual = importe / 12. |
+| RN-01 | Coste anual de una suscripción, en céntimos enteros: mensual = importe × 12; trimestral = importe × 4; semestral = importe × 2; anual = importe × 1. Su equivalente mensual es coste anual / 12. |
 | RN-02 | Los totales del dashboard incluyen **solo** suscripciones `active`. `paused` y `cancelled` no suman. |
-| RN-03 | Gasto anual estimado = suma de equivalentes mensuales × 12 (equivale a suma de costes anuales). |
-| RN-04 | Los cálculos monetarios se hacen en céntimos enteros; el redondeo (half-up a 2 decimales) se aplica solo al mostrar. |
+| RN-03 | Gasto anual estimado = suma de los costes anuales (RN-01). Gasto mensual estimado = gasto anual estimado / 12. El gasto mensual por categoría se calcula igual, con la suma de costes anuales de cada categoría / 12. |
+| RN-04 | Los importes se convierten a céntimos enteros y se agregan siempre como costes anuales (enteros, sin pérdida). La única división (/ 12, para valores mensuales) se hace al final, sobre el total ya sumado, y se redondea half-up al céntimo solo al mostrar. Ejemplo: 10,00 € trimestral → 4.000 céntimos/año → 40,00 €/año y 3,33 €/mes (333,33… redondeado); tres suscripciones de 10,00 € trimestral → 12.000 céntimos/año → 120,00 €/año y 10,00 €/mes. |
 | RN-05 | Próxima renovación = primera fecha `fecha_inicio + n × periodo` (n ≥ 0) que sea ≥ hoy. Se calcula, no se almacena. |
-| RN-06 | Si el día de inicio no existe en el mes destino (p. ej. 31), se usa el último día del mes. Se calcula siempre desde la fecha de inicio para no acumular desfase (31 ene → 29 feb 2028 → 31 mar 2028). |
-| RN-07 | Las suscripciones `paused` o `cancelled` no aparecen en "próximas renovaciones". |
+| RN-06 | Si el día de inicio no existe en el mes destino (p. ej. 31), se usa el último día del mes. Se calcula siempre desde la fecha de inicio para no acumular desfase (inicio mensual 31 ene 2028 → 29 feb 2028 → 31 mar 2028 → 30 abr 2028). |
+| RN-07 | Las suscripciones `paused` o `cancelled` no tienen próxima renovación: no aparecen en "próximas renovaciones" y en listado y detalle se muestra "—". |
 | RN-08 | "Hoy" se evalúa en la zona horaria `Europe/Madrid`. |
 | RN-09 | Al cancelar, se guarda `cancelled_at`; al reactivar, se limpia. |
 | RN-10 | Un pago no puede tener fecha futura ni importe ≤ 0. Se pueden registrar pagos de suscripciones en cualquier estado (histórico). |
@@ -87,8 +88,8 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 | RNF-02 | Seguridad: RLS activado en todas las tablas; validación Zod en servidor; sin `service_role` en la app; sin secretos en el repositorio. |
 | RNF-03 | Accesibilidad: controles con label, navegación por teclado, contraste AA en ambos temas. |
 | RNF-04 | Rendimiento razonable: páginas principales renderizadas en servidor; sin peticiones N+1 evidentes. |
-| RNF-05 | Calidad: lint y typecheck sin errores; tests unitarios de dominio con cobertura ≥ 90 % de líneas en `src/lib/domain/`; E2E de flujos críticos. |
-| RNF-06 | CI en GitHub Actions: lint, typecheck, tests unitarios y build en cada push/PR. |
+| RNF-05 | Calidad: lint y typecheck sin errores; tests unitarios de dominio con cobertura ≥ 90 % de líneas en `src/lib/domain/` (medida con `npm run test:coverage`); E2E de flujos críticos. |
+| RNF-06 | CI en GitHub Actions: lint, typecheck, tests unitarios y build en cada push/PR; tests de integración y E2E en jobs que solo se ejecutan si existen los secretos del proyecto Supabase de pruebas. |
 | RNF-07 | Despliegue gratuito en Vercel con URL pública; base de datos en Supabase (plan gratuito). |
 | RNF-08 | Código y archivos de agentes publicados en GitHub. |
 | RNF-09 | Mantenibilidad: estructura modular por funcionalidad, lógica de negocio pura y testeable. |

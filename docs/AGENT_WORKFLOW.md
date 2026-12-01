@@ -44,7 +44,7 @@ Reglas:
 1. Iteración = un par Develop → Testing. Máximo 5 por tarea.
 2. Ante FAIL, el Orchestrator reenvía a Develop **todos** los hallazgos tal como los redactó Testing, más el número de iteración.
 3. Testing revisa siempre el estado actual completo, no solo los hallazgos previos (para detectar regresiones).
-4. Tras PASS, el Orchestrator comprueba con `git status`/`git diff --stat` que Testing solo modificó `tests/**`, archivos `*.test.*`/`*.spec.*` o `docs/test-reports/**` (y `docs/TESTING_GUIDELINES.md` si se le indicó). Si no, la revisión se invalida.
+4. Tras PASS, el Orchestrator comprueba con `git status`/`git diff --stat` que Testing solo modificó `tests/**`, `**/*.test.ts`, `**/*.test.tsx`, `**/*.spec.ts`, `**/*.spec.tsx` o `docs/test-reports/**` (y `docs/TESTING_GUIDELINES.md` si se le indicó). Es la misma lista que figura en `.claude/agents/testing.md`. Si no, la revisión se invalida.
 5. Ninguna aprobación con comprobaciones fallidas o no ejecutadas.
 6. El Orchestrator no edita código para resolver hallazgos.
 

@@ -93,7 +93,7 @@ create type subscription_status as enum ('active', 'paused', 'cancelled');
 | id | uuid | PK, `default gen_random_uuid()` |
 | user_id | uuid | NOT NULL, FK `auth.users(id)` ON DELETE CASCADE, `default auth.uid()` |
 | name | text | NOT NULL, `char_length(trim(name)) between 1 and 50` |
-| color | text | NOT NULL, `~ '^#[0-9a-fA-F]{6}$'` |
+| color | text | NOT NULL, `~ '^#[0-9a-f]{6}$'` (la pertenencia a la paleta de RF-02.6 se valida con Zod contra la constante `CATEGORY_COLORS` de `src/features/categories/schemas.ts`) |
 | created_at / updated_at | timestamptz | NOT NULL, `default now()` |
 
 Índice único `(user_id, lower(name))`.
@@ -102,18 +102,20 @@ create type subscription_status as enum ('active', 'paused', 'cancelled');
 
 | Columna | Tipo | Restricciones |
 |---|---|---|
-| id | uuid | PK |
-| user_id | uuid | NOT NULL, FK `auth.users` ON DELETE CASCADE, `default auth.uid()` |
+| id | uuid | PK, `default gen_random_uuid()` |
+| user_id | uuid | NOT NULL, FK `auth.users(id)` ON DELETE CASCADE, `default auth.uid()` |
 | category_id | uuid | NULL, FK `categories(id)` ON DELETE SET NULL |
-| name | text | NOT NULL, 1–100 caracteres |
+| name | text | NOT NULL, `char_length(trim(name)) between 1 and 100` |
 | amount | numeric(10,2) | NOT NULL, `> 0 and <= 99999.99` |
 | currency | char(3) | NOT NULL, `default 'EUR'`, `check (currency = 'EUR')` |
 | billing_cycle | billing_cycle | NOT NULL |
 | status | subscription_status | NOT NULL, `default 'active'` |
 | start_date | date | NOT NULL |
-| cancelled_at | timestamptz | NULL; coherente con `status` (check) |
-| notes | text | NULL, ≤ 500 |
-| created_at / updated_at | timestamptz | NOT NULL |
+| cancelled_at | timestamptz | NULL |
+| notes | text | NULL, `char_length(notes) <= 500` |
+| created_at / updated_at | timestamptz | NOT NULL, `default now()` |
+
+Check de tabla (RN-09): `check ((status = 'cancelled') = (cancelled_at is not null))`.
 
 Índices: `(user_id, status)`, `(user_id, category_id)`.
 
@@ -121,13 +123,13 @@ create type subscription_status as enum ('active', 'paused', 'cancelled');
 
 | Columna | Tipo | Restricciones |
 |---|---|---|
-| id | uuid | PK |
-| user_id | uuid | NOT NULL, FK `auth.users` ON DELETE CASCADE, `default auth.uid()` |
+| id | uuid | PK, `default gen_random_uuid()` |
+| user_id | uuid | NOT NULL, FK `auth.users(id)` ON DELETE CASCADE, `default auth.uid()` |
 | subscription_id | uuid | NOT NULL, FK `subscriptions(id)` ON DELETE CASCADE |
 | amount | numeric(10,2) | NOT NULL, `> 0` |
 | paid_at | date | NOT NULL |
-| notes | text | NULL, ≤ 500 |
-| created_at | timestamptz | NOT NULL |
+| notes | text | NULL, `char_length(notes) <= 500` |
+| created_at | timestamptz | NOT NULL, `default now()` |
 
 Índice: `(user_id, paid_at desc)`, `(subscription_id)`.
 
@@ -138,8 +140,10 @@ La regla "fecha no futura" (RN-10) se valida en Zod con la fecha de `Europe/Madr
 Para las tres tablas: `enable row level security` y políticas para `select`, `insert`, `update` y `delete` con `user_id = (select auth.uid())` en `using` y `with check`.
 
 Propiedad cruzada (RN-12):
-- `subscriptions` insert/update: `category_id is null or exists (select 1 from categories c where c.id = category_id and c.user_id = auth.uid())`.
-- `payments` insert/update: `exists (select 1 from subscriptions s where s.id = subscription_id and s.user_id = auth.uid())`.
+- `subscriptions` insert/update (`with check`): `subscriptions.category_id is null or exists (select 1 from categories c where c.id = subscriptions.category_id and c.user_id = (select auth.uid()))`.
+- `payments` insert/update (`with check`): `exists (select 1 from subscriptions s where s.id = payments.subscription_id and s.user_id = (select auth.uid()))`.
+
+Estas condiciones se añaden (con `and`) a la de `user_id = (select auth.uid())` en las mismas políticas.
 
 Trigger `set_updated_at` en `categories` y `subscriptions`. Sin otros triggers ni funciones.
 
@@ -171,7 +175,8 @@ export async function createSubscription(input: unknown): Promise<ActionResult<S
 **Dominio** (`src/lib/domain`)
 
 - `money.ts`: `toCents`, `fromCents`, `formatEUR`.
-- `billing.ts`: `monthlyEquivalentCents(amount, cycle)`, `annualCostCents`, `getNextRenewalDate(startDate, cycle, today)`, `isRenewalWithin(days)`, `summarizeSpending(subscriptions)`.
+- `billing.ts`: `annualCostCents(amountCents, cycle)` (entero, RN-01), `monthlyFromAnnualCents(annualCents)` (divide entre 12 y redondea half-up; solo para mostrar, RN-04), `getNextRenewalDate(startDate, cycle, today)` (`null` si no está `active`, RN-07), `isRenewalWithin(date, today, days)` (límites incluidos), `summarizeSpending(subscriptions)` (suma de costes anuales de las `active`, total y por categoría, RN-02, RN-03).
+- Regla de agregación (RN-04): se suman siempre costes anuales en céntimos enteros y se divide entre 12 una sola vez, sobre el total, al mostrar. Nunca se suman equivalentes mensuales ya redondeados.
 - `dates.ts`: `todayInMadrid()`, `addMonthsClamped`, formato en español.
 
 ## 6. Tema, idioma y UI
@@ -193,5 +198,7 @@ Entornos: local (`.env.local`), CI (GitHub Secrets), producción (variables de V
 
 ## 8. CI/CD
 
-- GitHub Actions (`ci.yml`): `npm ci` → lint → typecheck → test → build en cada push y PR. Job E2E que se ejecuta solo si existen los secretos del proyecto de pruebas.
+- GitHub Actions (`ci.yml`): `npm ci` → lint → typecheck → test (unitarios) → build en cada push y PR, sin depender de secretos.
+- Jobs `integration` (`npm run test:integration`) y `e2e` (`npm run test:e2e`) que se ejecutan solo si existen los secretos del proyecto Supabase de pruebas; si no existen, el job se omite entero (condición `if` del job), nunca con `.skip` dentro de los tests.
+- Scripts: `test` = Vitest solo sobre `tests/unit/` (no necesita red ni credenciales); `test:coverage` = lo mismo con `@vitest/coverage-v8` y umbral del 90 % de líneas en `src/lib/domain/` (falla si no se alcanza); `test:integration` = Vitest sobre `tests/integration/` (requiere las variables del proyecto de pruebas y falla con un mensaje claro si faltan).
 - Vercel conectado al repositorio: despliegue de producción desde la rama principal.

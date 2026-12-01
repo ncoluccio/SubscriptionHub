@@ -4,7 +4,7 @@ Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](A
 
 | # | Etapa | Estado |
 |---|---|---|
-| 0 | Configuración multiagente | En revisión |
+| 0 | Configuración multiagente | Completada |
 | 1 | Inicialización técnica | Pendiente |
 | 2 | Base de datos y seguridad | Pendiente |
 | 3 | Autenticación | Pendiente |
@@ -26,39 +26,40 @@ Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](A
 Entregables: `CLAUDE.md`, `.claude/agents/develop.md`, `.claude/agents/testing.md`, `docs/{REQUIREMENTS,ARCHITECTURE,TESTING_GUIDELINES,ROADMAP,AGENT_WORKFLOW,DEVELOPMENT_LOG}.md`, `README.md`, `.gitignore`, `.env.example`.
 
 Criterios de aceptación:
-- [ ] Existen los 12 archivos.
-- [ ] `CLAUDE.md` define al Orchestrator, el ciclo PASS/FAIL, el límite de 5 iteraciones y el reporte de bloqueo.
-- [ ] Develop y Testing son subagentes nativos con frontmatter válido; Develop está obligado a cumplir `TESTING_GUIDELINES.md`; Testing solo puede modificar tests y documentación de pruebas.
-- [ ] Requisitos funcionales, no funcionales y reglas de negocio definidos y numerados.
-- [ ] Modelo de datos, RLS y arquitectura modular definidos.
-- [ ] Pruebas obligatorias y criterios de aceptación por etapa definidos.
-- [ ] `.gitignore` excluye secretos; `.env.example` sin valores reales.
-- [ ] No hay código de aplicación ni Next.js inicializado.
-- [ ] Revisión documental de Testing con veredicto `PASS` registrada en `DEVELOPMENT_LOG.md`.
+- [x] Existen los 12 archivos.
+- [x] `CLAUDE.md` define al Orchestrator, el ciclo PASS/FAIL, el límite de 5 iteraciones y el reporte de bloqueo.
+- [x] Develop y Testing son subagentes nativos con frontmatter válido; Develop está obligado a cumplir `TESTING_GUIDELINES.md`; Testing solo puede modificar tests y documentación de pruebas.
+- [x] Requisitos funcionales, no funcionales y reglas de negocio definidos y numerados.
+- [x] Modelo de datos, RLS y arquitectura modular definidos.
+- [x] Pruebas obligatorias y criterios de aceptación por etapa definidos.
+- [x] `.gitignore` excluye secretos; `.env.example` sin valores reales.
+- [x] No hay código de aplicación ni Next.js inicializado.
+- [x] Revisión documental de Testing con veredicto `PASS` registrada en `DEVELOPMENT_LOG.md`.
 
 ## Etapa 1 — Inicialización técnica
 
 **Objetivo**: proyecto Next.js funcional con todas las herramientas configuradas.
 
-Tareas: crear app Next.js (App Router, TypeScript strict, Tailwind, ESLint, `src/`); inicializar shadcn/ui; instalar Lucide, Recharts, Zod, `@supabase/ssr`, `@supabase/supabase-js`, `next-themes`; configurar Vitest y Playwright; scripts `lint`, `typecheck`, `test`, `test:e2e`, `build`; `ci.yml`; estructura de carpetas de ARCHITECTURE §2; página inicial placeholder en español.
+Tareas: crear app Next.js (App Router, TypeScript strict, Tailwind, ESLint, `src/`); inicializar shadcn/ui; instalar Lucide, Recharts, Zod, `@supabase/ssr`, `@supabase/supabase-js`, `next-themes`; configurar Vitest (con `@vitest/coverage-v8`, umbral 90 % de líneas en `src/lib/domain/`) y Playwright; scripts `lint`, `typecheck`, `test`, `test:coverage`, `test:integration`, `test:e2e`, `build` (ARCHITECTURE §8); `ci.yml`; estructura de carpetas de ARCHITECTURE §2; página inicial placeholder en español.
 
 Criterios de aceptación:
 - [ ] `npm run lint`, `typecheck`, `test`, `build` pasan.
 - [ ] Un test unitario smoke y un E2E smoke pasan.
 - [ ] `tsconfig` con `strict: true`; `<html lang="es">`.
-- [ ] Workflow de CI válido con lint, typecheck, test y build.
+- [ ] Workflow de CI válido con lint, typecheck, test y build en cada push/PR, y jobs de integración y E2E condicionados a la existencia de secretos.
+- [ ] Existen los scripts `test:coverage` y `test:integration` (ARCHITECTURE §8).
 - [ ] Sin secretos versionados.
 
 ## Etapa 2 — Base de datos y seguridad
 
-**Objetivo**: esquema, RLS y clientes Supabase.
+**Objetivo**: esquema, RLS y clientes Supabase (RNF-02, RN-09, RN-11, RN-12).
 
 Tareas: migración con enums, tablas, índices, checks, trigger `updated_at` y políticas RLS (ARCHITECTURE §3); clientes Supabase servidor/navegador; tipos `database.ts`; tests de integración RLS.
 
 Criterios de aceptación:
 - [ ] La migración se aplica sin errores en un proyecto Supabase limpio.
 - [ ] RLS activado en las 3 tablas con políticas para las 4 operaciones.
-- [ ] Tests de integración RLS y de restricciones (TESTING_GUIDELINES §3) pasan.
+- [ ] Tests de integración RLS y de restricciones (TESTING_GUIDELINES §3) pasan con `npm run test:integration`.
 - [ ] No se usa `service_role` en ninguna parte.
 
 ## Etapa 3 — Autenticación
@@ -78,20 +79,21 @@ Criterios de aceptación:
 
 Criterios de aceptación:
 - [ ] Crear, listar, editar y eliminar con confirmación.
+- [ ] Color elegido de la paleta de RF-02.6; valores fuera de la paleta rechazados en servidor.
 - [ ] Nombre único por usuario (sin distinguir mayúsculas) con error claro.
 - [ ] Al borrar, sus suscripciones quedan "Sin categoría".
 - [ ] Tests de esquema y E2E de CRUD pasan.
 
 ## Etapa 5 — Suscripciones
 
-**Objetivo**: CRUD, estados, periodicidades, búsqueda y filtros (RF-03, RF-06, RN-01, RN-05, RN-06, RN-09).
+**Objetivo**: CRUD, estados, periodicidades, búsqueda y filtros (RF-03, RF-06, RN-01, RN-04, RN-05, RN-06, RN-07, RN-08, RN-09, RN-13).
 
 Criterios de aceptación:
-- [ ] CRUD completo con validación en cliente y servidor.
+- [ ] CRUD completo con validación en cliente y servidor; importes en EUR (RN-13) convertidos a céntimos enteros en el dominio (RN-04).
 - [ ] Cambio de estado con `cancelled_at` coherente.
-- [ ] Próxima renovación correcta en listado y detalle.
+- [ ] Próxima renovación correcta en listado y detalle, con "hoy" en `Europe/Madrid` (RN-08); "—" para `paused` y `cancelled` (RN-07).
 - [ ] Búsqueda, filtros combinables y orden, reflejados en la URL.
-- [ ] Tests unitarios de dominio (`billing.ts`) con cobertura ≥ 90 %.
+- [ ] Tests unitarios de dominio (`billing.ts`, `money.ts`, `dates.ts`) con cobertura ≥ 90 % según `npm run test:coverage`.
 - [ ] E2E de CRUD, estados y filtros pasan.
 
 ## Etapa 6 — Pagos
@@ -106,12 +108,13 @@ Criterios de aceptación:
 
 ## Etapa 7 — Dashboard
 
-**Objetivo**: métricas, próximas renovaciones y gráfico (RF-05, RN-02, RN-03, RN-07).
+**Objetivo**: métricas, próximas renovaciones y gráfico (RF-05, RN-01, RN-02, RN-03, RN-04, RN-07, RN-08).
 
 Criterios de aceptación:
-- [ ] Gasto mensual y anual correctos según RN-01–RN-03 (verificado con datos conocidos en E2E).
+- [ ] Gasto mensual y anual correctos según RN-01–RN-04 (verificado con datos conocidos en E2E; p. ej. tres suscripciones de 10,00 € trimestral → 120,00 €/año y 10,00 €/mes).
+- [ ] Cobertura de dominio ≥ 90 % según `npm run test:coverage`.
 - [ ] Contadores por estado y total pagado del mes.
-- [ ] Próximas renovaciones (30 días, solo activas, ordenadas).
+- [ ] Próximas renovaciones (de 0 a 30 días, ambos incluidos, con "hoy" en `Europe/Madrid`; solo activas; ordenadas).
 - [ ] Gráfico por categoría con colores de categoría y "Sin categoría".
 - [ ] Estado vacío con llamada a la acción.
 
@@ -131,7 +134,7 @@ Criterios de aceptación:
 **Objetivo**: verificación integral antes de publicar.
 
 Criterios de aceptación:
-- [ ] Suite completa (unit, integración, E2E) en verde; cobertura de dominio ≥ 90 %.
+- [ ] Suite completa (`test`, `test:integration`, `test:e2e`) en verde; cobertura de dominio ≥ 90 % según `npm run test:coverage`.
 - [ ] `npm audit --omit=dev` sin vulnerabilidades altas o críticas.
 - [ ] Sin secretos en el repositorio ni en el historial de git.
 - [ ] Revisión de RLS y Server Actions sin hallazgos bloqueantes o mayores.
