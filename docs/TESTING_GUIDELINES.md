@@ -8,9 +8,16 @@ Documento mantenido por el agente **Testing**. **Develop debe cumplirlo**: una e
 |---|---|---|---|
 | Estático | ESLint, `tsc --noEmit`, Prettier (`npm run format:check`) | — | Errores de tipos, estilo y formato |
 | Unitario | Vitest (`npm run test`; cobertura con `npm run test:coverage`) | `tests/unit/` | `src/lib/domain/*`, esquemas Zod, utilidades |
-| Integración | Vitest (`npm run test:integration`) | `tests/integration/` | RLS y restricciones de BD contra un proyecto Supabase de pruebas |
+| Integración | Vitest (`npm run test:integration`) | `tests/integration/` | RLS y restricciones de BD contra el entorno Supabase de pruebas aislado (ver §1.1) |
 | E2E | Playwright | `tests/e2e/` | Flujos de usuario en navegador |
 | Build | `next build` | — | Que la app compila para producción |
+
+### 1.1 Entorno de pruebas con base de datos
+
+- Es **obligatorio** un entorno Supabase independiente y aislado para cualquier prueba que interactúe con la BD: Supabase local (CLI) o un proyecto remoto exclusivo para pruebas (ambos compatibles con los planes gratuitos). **Prohibido ejecutar pruebas automatizadas contra la BD de producción.**
+- Desarrollo usa `.env.local` (plantilla `.env.example`); las pruebas usan `.env.test.local` (plantilla `.env.test.example`). `npm run test:integration` y `npm run test:e2e` cargan explícitamente `.env.test.local` y nunca `.env.local`; en CI las variables llegan de GitHub Secrets.
+- La guardia `assertSupabaseTestEnv` (`tests/helpers/test-env.ts`) aborta si faltan variables, si `SUPABASE_ENV` no es `test`, si la URL no es válida o si coincide con `SUPABASE_PRODUCTION_PROJECT_REF`. Detalle en `ARCHITECTURE.md` §7.
+- Sin `.env.test.local` (ni variables en el entorno), `npm run test:integration` falla con un mensaje claro; nunca devuelve un éxito simulado.
 
 ## 2. Comprobaciones obligatorias por etapa
 
@@ -40,9 +47,9 @@ Estrategia de ramas en `CLAUDE.md` («Estrategia de ramas»). Testing revisa la 
 | Árbol de trabajo | `git status` | Solo cambios coherentes con el handoff de Develop y con los tests/informes de Testing |
 | Commits de la rama | `git log --oneline develop..HEAD` | Solo commits de la rama, en formato Conventional Commits |
 | Diff respecto a develop | `git diff develop...HEAD --stat` y `git diff --stat` | Ningún archivo fuera del alcance del brief |
-| Sin secretos rastreados | `git ls-files \| grep -E '(^\|/)\.env'` | Solo `.env.example`; ningún `.env.local` ni otro `.env*` |
+| Sin secretos rastreados | `git ls-files \| grep -E '(^\|/)\.env'` | Solo `.env.example` y `.env.test.example` (plantillas sin valores reales); ningún `.env.local`, `.env.test.local` ni otro `.env*` |
 | Sin secretos en el diff | Revisión de `git diff` y `git diff develop...HEAD` | Sin claves, tokens, `service_role` ni URLs privadas |
-| Sin cambios en `main` | Las comprobaciones anteriores | El trabajo está en la rama del brief; nada se ha commiteado ni integrado en `main` |
+| Sin cambios en `main` | `git log --oneline develop..main` | Salida vacía: `main` no tiene commits que no estén en `develop` (nada se ha commiteado ni integrado en `main` durante la tarea) |
 
 Cualquier incumplimiento es un hallazgo `bloqueante`. Testing no crea ni cambia de rama, no commitea, no hace merge, rebase ni push.
 
@@ -69,7 +76,7 @@ Una rama solo se integra en `develop` (por el Orchestrator, con `git merge --no-
 - Pago: fecha futura, importe ≤ 0.
 - Mensajes de error en español.
 
-### Integración (RLS) — proyecto Supabase de pruebas, dos usuarios (`npm run test:integration`)
+### Integración (RLS) — entorno Supabase de pruebas aislado (§1.1), dos usuarios (`npm run test:integration`)
 - Usuario B no puede leer, actualizar ni borrar categorías, suscripciones ni pagos de A.
 - Usuario B no puede insertar filas con `user_id` de A.
 - Usuario B no puede asociar una suscripción a una categoría de A ni un pago a una suscripción de A.
@@ -97,9 +104,10 @@ Cada E2E crea su propio usuario con email único (`e2e+<timestamp>@example.test`
 6. Elementos interactivos con nombre accesible (label, `aria-label`) para que los tests usen `getByRole`/`getByLabel`.
 7. Textos visibles en español; importes con `formatEUR`; fechas con el formateador de `dates.ts`.
 8. No modificar ni borrar tests de Testing; discrepancias, al handoff.
-9. Sin secretos en el código; variables nuevas en `.env.example`.
+9. Sin secretos en el código; variables nuevas en `.env.example` (desarrollo) o `.env.test.example` (pruebas), con valor vacío.
 10. Los tests no dependen del orden de ejecución, de la fecha real (usar reloj simulado) ni de datos preexistentes.
 11. Trabajar solo en la rama indicada en el brief (comprobarlo con `git branch --show-current`), nunca en `main` ni `develop`; no crear ni cambiar ramas, no commitear, no hacer merge, rebase, push ni force push; no versionar secretos ni `.env.local`.
+12. Las pruebas con BD solo se ejecutan contra el entorno de pruebas aislado (§1.1), cargando `.env.test.local` y pasando por la guardia `assertSupabaseTestEnv`; nunca contra producción ni con `.env.local`.
 
 ## 5. Convenciones de tests
 

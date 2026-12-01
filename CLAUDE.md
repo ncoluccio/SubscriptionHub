@@ -78,7 +78,7 @@ Reglas no negociables:
 
 - Commits pequeños por tarea aprobada, mensajes en formato Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`); historial claro y coherente.
 - `push` y cambios en servicios externos (GitHub, Supabase, Vercel) solo con autorización explícita del usuario.
-- Nunca subir secretos: `.env*` está ignorado salvo `.env.example`; `.env.local` nunca se versiona. Antes de cada commit, revisar `git diff --cached` en busca de claves, tokens o URLs privadas.
+- Nunca subir secretos: `.env*` está ignorado salvo las plantillas `.env.example` (desarrollo) y `.env.test.example` (pruebas); `.env.local` y `.env.test.local` nunca se versionan. Antes de cada commit, revisar `git diff --cached` en busca de claves, tokens o URLs privadas.
 - La clave `service_role` de Supabase no se usa en la aplicación ni en el repositorio.
 
 ## Comandos (disponibles desde la etapa 1)
@@ -87,7 +87,7 @@ Reglas no negociables:
 npm run dev               # servidor de desarrollo
 npm run start             # servir el build de producción
 npm run lint              # ESLint
-npm run typecheck         # tsc --noEmit
+npm run typecheck         # next typegen + tsc --noEmit
 npm run format            # Prettier: formatea los archivos
 npm run format:check      # Prettier: comprueba el formato sin modificar
 npm run test              # Vitest: unitarios (sin red ni credenciales)

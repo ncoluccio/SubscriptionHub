@@ -44,7 +44,7 @@ Reglas de ramas (detalle en `CLAUDE.md`, «Estrategia de ramas»):
 
 - `main`: solo código estable, aprobado y listo para producción. `develop`: integración del desarrollo. `feature/<NN>-<slug>` (etapas o funcionalidades, p. ej. `feature/01-project-setup`) y `fix/<slug>` (correcciones independientes) se crean siempre desde `develop`.
 - El Orchestrator crea las ramas, hace los commits (Conventional Commits, uno por tarea aprobada) y las integra en `develop` con `git merge --no-ff` cuando todas sus tareas tienen PASS y se superan los Quality Gates (`CLAUDE.md`; `TESTING_GUIDELINES.md` §2.2: comprobaciones obligatorias de la etapa —`lint`, `typecheck`, `format:check`, `test`, `test:coverage`, `test:integration`, `test:e2e`, `build`, según aplique— en verde en la rama, diff de Testing en rutas permitidas y sin secretos).
-- Develop y Testing trabajan sobre la rama activa indicada en el brief: no crean ni cambian ramas, no hacen commits, merges, rebase ni push. Develop nunca trabaja sobre `main`.
+- Develop y Testing trabajan sobre la rama activa indicada en el brief: no crean ni cambian ramas, no hacen commits, merges, rebase ni push. Develop y Testing nunca trabajan sobre `main` ni `develop`.
 - Nada se integra en `main` sin autorización explícita del usuario. Nunca se hace force push. No se versionan secretos ni `.env.local`.
 
 Reglas del ciclo:

@@ -64,6 +64,7 @@ tests/
   unit/            # Vitest: dominio, esquemas
   integration/     # Vitest: RLS contra Supabase de pruebas
   e2e/             # Playwright
+  helpers/         # infraestructura de pruebas (p. ej. test-env.ts: guardia del entorno de pruebas)
 docs/
   test-reports/    # informes del agente Testing
 .github/workflows/ci.yml
@@ -187,22 +188,39 @@ export async function createSubscription(input: unknown): Promise<ActionResult<S
 
 ## 7. Entornos y variables
 
-| Variable | Uso | Público |
+| Variable | Uso | Público | Archivo local |
+|---|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | URL del proyecto Supabase | Sí | `.env.local` (desarrollo) y `.env.test.local` (pruebas) |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave publicable/anon (protegida por RLS) | Sí | `.env.local` y `.env.test.local` |
+| `NEXT_PUBLIC_SITE_URL` | URL base para redirecciones de auth | Sí | `.env.local` |
+| `SUPABASE_ENV` | Marca de entorno; debe valer `test` para ejecutar pruebas con BD | No (solo tests) | `.env.test.local` |
+| `SUPABASE_PRODUCTION_PROJECT_REF` | Opcional (recomendada): ref del proyecto de producción; si la URL de pruebas coincide, las pruebas abortan | No (solo tests) | `.env.test.local` |
+| `E2E_BASE_URL` | URL contra la que corre Playwright (por defecto `http://localhost:3000`) | No (solo tests) | `.env.test.local` |
+
+Entornos, claramente separados:
+
+| Entorno | Configuración | Base de datos |
 |---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | URL del proyecto Supabase | Sí |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave publicable/anon (protegida por RLS) | Sí |
-| `NEXT_PUBLIC_SITE_URL` | URL base para redirecciones de auth | Sí |
-| `E2E_BASE_URL` | URL contra la que corre Playwright | No (solo tests) |
+| Desarrollo | `.env.local` (plantilla `.env.example`), leído por `next dev`/`next start` | Proyecto Supabase de desarrollo (nunca producción) |
+| Pruebas automatizadas | `.env.test.local` (plantilla `.env.test.example`) en local; GitHub Secrets en CI | Entorno Supabase de pruebas independiente y aislado |
+| Producción | Variables de entorno de Vercel | Proyecto Supabase de producción |
 
-Entornos: local (`.env.local`), CI (GitHub Secrets), producción (variables de Vercel). Se recomienda un proyecto Supabase de pruebas separado del de producción (el plan gratuito permite dos).
+**Es obligatorio un entorno Supabase independiente y aislado para cualquier prueba que interactúe con la base de datos** (`npm run test:integration` y los E2E que usen BD). Se admiten dos opciones, ambas compatibles con los planes gratuitos: Supabase local con la CLI (`supabase start`, requiere Docker) o un proyecto remoto **exclusivo para pruebas** (el plan gratuito permite dos proyectos activos). **Está prohibido ejecutar pruebas automatizadas contra la base de datos de producción.**
 
-Pruebas de integración y E2E: no usan variables propias. `npm run test:integration` y `npm run test:e2e` leen `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` apuntando al **proyecto Supabase de pruebas** (en local, en `.env.local`; nunca al de producción). Solo usan la clave publicable/anon, nunca `service_role`: cada test crea sus propios usuarios con email único (`<prefijo>+<timestamp>@example.test`) mediante `signUp`, lo que requiere la confirmación de email desactivada en ese proyecto (§4), y opera con la sesión de cada usuario.
+Carga de variables en las pruebas: `npm run test:integration` (`vitest.integration.config.mts`) y `npm run test:e2e` (`playwright.config.ts`) cargan explícitamente `.env.test.local` mediante `loadTestEnvFile` de `tests/helpers/test-env.ts`; **nunca leen `.env.local`** (Vitest se configura con `envDir: false`). Si `.env.test.local` existe, sus valores prevalecen sobre los del proceso. En CI no hay archivo: las variables llegan de los secretos del workflow.
 
-Secretos de GitHub (Settings → Secrets and variables → Actions), con los valores del proyecto de pruebas: `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. `NEXT_PUBLIC_SITE_URL` y `E2E_BASE_URL` no son secretos: en CI se fijan a `http://localhost:3000` en el propio workflow.
+Guardia (`assertSupabaseTestEnv`, `tests/helpers/test-env.ts`, con tests en `tests/unit/test-env.test.ts`): antes de ejecutar pruebas con BD aborta con un mensaje claro si (1) faltan `SUPABASE_ENV`, `NEXT_PUBLIC_SUPABASE_URL` o `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; (2) `SUPABASE_ENV` no es `test`; (3) la URL no es válida o un proyecto remoto no usa https (http solo para Supabase local: `localhost`, `127.0.0.1`), o (4) la URL coincide con `SUPABASE_PRODUCTION_PROJECT_REF` si está declarada. La marca explícita evita usar por descuido una configuración de desarrollo copiada; la comparación con la ref de producción es una segunda barrera. `test:integration` aplica la guardia siempre; Playwright la aplica siempre que haya configuración de Supabase y, si no la hay, arranca el servidor de E2E con las variables de Supabase vacías (las variables del proceso tienen prioridad sobre `.env.local` en Next.js), de modo que los E2E nunca usan la configuración de desarrollo.
+
+Las pruebas solo usan la clave publicable/anon, nunca `service_role`: cada test crea sus propios usuarios con email único (`<prefijo>+<timestamp>@example.test`) mediante `signUp`, lo que requiere la confirmación de email desactivada en el entorno de pruebas (§4), y opera con la sesión de cada usuario.
+
+Secretos de GitHub (Settings → Secrets and variables → Actions), con los valores del **entorno de pruebas**: `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Variable de repositorio opcional (no secreta): `SUPABASE_PRODUCTION_PROJECT_REF`. `SUPABASE_ENV=test`, `NEXT_PUBLIC_SITE_URL` y `E2E_BASE_URL` (`http://localhost:3000`) se fijan en el propio workflow.
 
 ## 8. CI/CD
 
-- GitHub Actions (`ci.yml`): `npm ci` → lint → typecheck → test (unitarios) → build en cada push y PR, sin depender de secretos.
-- Jobs `integration` (`npm run test:integration`) y `e2e` (`npm run test:e2e`) que se ejecutan solo si existen los secretos `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (§7); si no existen, el job se omite entero (condición `if` del job), nunca con `.skip` dentro de los tests. Como el contexto `secrets` no está disponible en el `if` de un job, un job previo comprueba si los secretos están definidos y expone el resultado como `output`, que usan los `if` de `integration` y `e2e`.
-- Scripts: `test` = Vitest solo sobre `tests/unit/` (no necesita red ni credenciales); `test:coverage` = lo mismo con `@vitest/coverage-v8` y umbral del 90 % de líneas en `src/lib/domain/` (falla si no se alcanza); `test:integration` = Vitest sobre `tests/integration/` (requiere las variables del proyecto de pruebas y falla con un mensaje claro si faltan).
-- Vercel conectado al repositorio: despliegue de producción desde la rama principal.
+- GitHub Actions (`.github/workflows/ci.yml`), disparadores: `push` a `develop` y `main`, y `pull_request` hacia `develop` y `main`.
+- Job `quality`, sin depender de secretos: `npm ci` → lint → typecheck → format:check → test (unitarios) → test:coverage → build.
+- Job `check-secrets`: como el contexto `secrets` no está disponible en el `if` de un job, comprueba si existen los secretos `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (§7) y expone el resultado como `output` (`has-supabase`).
+- Job `integration` (`npm run test:integration`): solo si `has-supabase == 'true'`; si no hay secretos, el job se omite entero (condición `if` del job), nunca con `.skip` dentro de los tests. Usa `SUPABASE_ENV=test` y pasa por la guardia (§7).
+- Job `e2e` (`npm run test:e2e`, Chromium): **se ejecuta siempre**, porque en la etapa 1 solo contiene el smoke de la página inicial, que no usa Supabase. Si existen los secretos, se pasan con `SUPABASE_ENV=test` y la guardia los valida. Cuando existan E2E que requieran BD (etapa 3 en adelante), se revisará esta decisión: esos E2E solo podrán ejecutarse con los secretos del entorno de pruebas (condicionándolos al output de `check-secrets`), nunca contra producción. Publica `playwright-report/` como artefacto.
+- Scripts (`package.json`): `dev`, `build`, `start`, `lint`, `typecheck` (`next typegen && tsc --noEmit`), `format` (Prettier, escribe), `format:check` (Prettier, solo comprueba), `test` = Vitest solo sobre `tests/unit/` (no necesita red ni credenciales); `test:coverage` = lo mismo con `@vitest/coverage-v8` y umbral del 90 % de líneas en `src/lib/domain/` (falla si no se alcanza; mientras `src/lib/domain/` no tenga código, el informe es 0/0 y no falla); `test:integration` = Vitest sobre `tests/integration/` (carga `.env.test.local`, aplica la guardia y falla con un mensaje claro si falta la configuración; si no hay tests, Vitest falla con «No test files found»); `test:e2e` = Playwright (compila y arranca la app si `E2E_BASE_URL` es local).
+- Vercel conectado al repositorio: despliegue de producción desde la rama `main`.

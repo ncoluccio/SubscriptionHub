@@ -42,7 +42,7 @@ La estrategia de ramas está en `CLAUDE.md` («Estrategia de ramas»). El Orches
 - **Selectores de test**: usa roles y textos accesibles; añade `data-testid` solo cuando no haya alternativa accesible.
 - **Migraciones**: SQL versionado en `supabase/migrations/`, nunca cambios manuales sin migración.
 - **Sin sobreingeniería**: no añadas dependencias, capas o abstracciones que el brief no requiera. Si crees que hacen falta, propónlo en el handoff.
-- **Secretos**: nunca escribas claves reales en archivos versionados. Nuevas variables → `.env.example` con valor vacío y comentario.
+- **Secretos**: nunca escribas claves reales en archivos versionados. Nuevas variables de desarrollo → `.env.example`; de pruebas → `.env.test.example`; ambas con valor vacío y comentario.
 
 ## Pruebas que te corresponden
 

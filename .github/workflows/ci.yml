@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "24"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  quality:
+    name: Lint, typecheck, formato, unitarios y build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Formato (Prettier)
+        run: npm run format:check
+      - name: Tests unitarios
+        run: npm run test
+      - name: Cobertura (≥ 90 % de líneas en src/lib/domain)
+        run: npm run test:coverage
+      - name: Build
+        run: npm run build
+
+  # El contexto `secrets` no está disponible en el `if` de un job: este job
+  # comprueba si existen los secretos del proyecto Supabase de PRUEBAS y lo publica como output.
+  check-secrets:
+    name: Comprobar secretos de Supabase de pruebas
+    runs-on: ubuntu-latest
+    outputs:
+      has-supabase: ${{ steps.check.outputs.has-supabase }}
+    steps:
+      - id: check
+        env:
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_KEY" ]; then
+            echo "has-supabase=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has-supabase=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Sin secretos de Supabase de pruebas: el job integration se omite."
+          fi
+
+  integration:
+    name: Integración (Supabase de pruebas)
+    needs: [check-secrets]
+    if: needs.check-secrets.outputs.has-supabase == 'true'
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ENV: test
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      SUPABASE_PRODUCTION_PROJECT_REF: ${{ vars.SUPABASE_PRODUCTION_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Tests de integración
+        run: npm run test:integration
+
+  # E2E: en la etapa 1 solo hay smoke de la página inicial, que no usa Supabase,
+  # por lo que se ejecuta siempre. Si existen los secretos de pruebas, se pasan con
+  # SUPABASE_ENV=test y la guardia de tests/helpers/test-env.ts los valida.
+  e2e:
+    name: E2E (Playwright)
+    needs: [check-secrets]
+    runs-on: ubuntu-latest
+    env:
+      E2E_BASE_URL: http://localhost:3000
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      SUPABASE_ENV: ${{ needs.check-secrets.outputs.has-supabase == 'true' && 'test' || '' }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      SUPABASE_PRODUCTION_PROJECT_REF: ${{ vars.SUPABASE_PRODUCTION_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Instalar Chromium para Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Tests E2E
+        run: npm run test:e2e
+      - name: Publicar informe de Playwright
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
