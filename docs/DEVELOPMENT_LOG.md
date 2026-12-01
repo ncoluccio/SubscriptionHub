@@ -61,3 +61,20 @@ Resultado: PASS (2 hallazgos menores no bloqueantes).
 Comandos: `git status --short` / `git diff --stat` / `git diff` → 5 archivos permitidos, 15+/11−; `git diff HEAD --stat -- .gitignore .env.example` → sin cambios; frontmatter de `develop.md`/`testing.md` → OK; `git check-ignore -v .env` → exit 0; `.env.local` → exit 0; `.env.example` → exit 1; `cat .env.example` → sin valores reales; `find` de archivos de Next.js (sin `.git`) → sin resultados; grep de firma, `service_role`, variables y secretos → coherentes; `cat -A` del bloque de comandos de `CLAUDE.md` → alineado; cálculos a mano → 3,33 €; 6,66 € vs 6,67 €; 1,67 €. lint/typecheck/test/build → no aplican.
 Informe: docs/test-reports/etapa-00-menores-iter-1.md
 Notas: menores nuevos, aplazados a la etapa 1 como sugiere Testing: `ARCHITECTURE.md:197` dice "se recomienda" un proyecto Supabase de pruebas pero la línea 199 lo hace obligatorio; `README.md:46` no indica que `.env.local` debe apuntar al proyecto de pruebas para `test:integration`/`test:e2e`. Verificación del Orchestrator tras PASS: `git status` / `git diff --stat` → Testing solo añadió `docs/test-reports/etapa-00-menores-iter-1.md`.
+
+## Estrategia Git (previa a la etapa 1)
+
+### 2026-12-01 · Orchestrator · Preparación de ramas
+Resultado: el repositorio solo tenía la rama local `master` (sin remoto). Por indicación del usuario (la etapa 0 debe estar en `main`), se renombró a `main`.
+Comandos: `git branch -m master main` → OK; `git branch develop main` → OK; `git checkout -b feature/00-git-strategy develop` → OK. `main` = `develop` = `9282263`.
+
+### 2026-12-01 · Etapa 0 · Tarea 0.3 · Develop · Iteración 1 · Rama `feature/00-git-strategy`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: `git branch --show-current` → `feature/00-git-strategy`; `git status --short` → 7 archivos `M`; `git diff --stat` → 7 archivos, 172+/42−; `find` de package.json/next.config/src → sin resultados; `git ls-files | grep .env` → solo `.env.example`; greps de coherencia (`force`, `format:check`, `feature/`, `fix/`, `service_role`, "5 iteraciones") → coherentes. lint/typecheck/test/build → no aplican.
+Notas: estrategia Git del usuario incorporada a `CLAUDE.md`, `.claude/agents/develop.md`, `.claude/agents/testing.md`, `docs/AGENT_WORKFLOW.md`, `docs/TESTING_GUIDELINES.md` (§2.1 Verificaciones Git, §2.2 Quality Gates), `docs/ROADMAP.md` (rama por etapa) y `README.md`. Scripts `start`, `format`, `format:check` previstos desde la etapa 1.
+
+### 2026-12-01 · Etapa 0 · Tarea 0.3 · Testing · Iteración 1 · Rama `feature/00-git-strategy`
+Resultado: PASS (4 hallazgos menores).
+Comandos: `git branch --show-current` → `feature/00-git-strategy`; `git status` → 7 `M`; `git log --oneline develop..HEAD` → vacío; `git diff --stat` → 172+/42−; `git ls-files | grep -E '(^|/)\.env'` → solo `.env.example`; `git rev-parse main develop HEAD` → los tres en 9282263; `git check-ignore -v .env .env.local .env.example` → `.env` y `.env.local` ignorados, `.env.example` no; `git diff --quiet develop -- .gitignore .env.example ...` → sin cambios; inventario/frontmatter/greps → OK. lint/typecheck/test/build → no aplican (etapa documental).
+Informe: docs/test-reports/etapa-00-git-strategy-iter-1.md
+Notas: menores trasladados a la etapa 1: comando explícito para "sin cambios en main" (H1); `ARCHITECTURE.md` §8 sin `format:check` y "rama principal" ambigua (H2); criterio de CI de la etapa 1 sin `format:check` (H3); "nunca sobre main ni develop" en `AGENT_WORKFLOW.md:47` y `README.md:44` (H4). Verificación del Orchestrator tras PASS: `git status`/`git diff --stat` → Testing solo añadió su informe.

@@ -19,6 +19,16 @@ Lee siempre:
 
 Si el brief es ambiguo o contradice la documentación, no inventes: termina devolviendo la duda en el handoff con estado `BLOQUEADO`.
 
+## Rama de trabajo y Git
+
+La estrategia de ramas está en `CLAUDE.md` («Estrategia de ramas»). El Orchestrator gestiona ramas, commits e integraciones; tú solo trabajas en el árbol de trabajo de la rama que te indica.
+
+- Al empezar, ejecuta `git branch --show-current` y comprueba que coincide con el campo `Rama:` del brief (`feature/<NN>-<slug>` o `fix/<slug>`). Si no coincide, si el brief no indica rama o si la rama activa es `main` o `develop`, no hagas cambios: devuelve el handoff con estado `BLOQUEADO`.
+- Trabaja solo en esa rama; nunca en `main` ni en `develop`. En una corrección tras FAIL, sigue en la misma rama.
+- No crees ni cambies de rama, no hagas commits, merges, rebase, push ni force push, y no uses `git stash`, `git reset` ni `git checkout` para descartar cambios ajenos.
+- No versiones secretos ni archivos `.env.local`; no modifiques `.gitignore` para incluirlos.
+- Antes de entregar, revisa `git status --short` y `git diff --stat` e incluye en el handoff la rama y los archivos cambiados.
+
 ## Reglas de implementación
 
 - **TypeScript estricto**: sin `any`, sin `@ts-ignore`, sin `as` para silenciar errores. Tipos de base de datos en `src/types/database.ts`.
@@ -37,7 +47,7 @@ Si el brief es ambiguo o contradice la documentación, no inventes: termina devo
 ## Pruebas que te corresponden
 
 - Escribe tests unitarios (Vitest) para la lógica de dominio y los esquemas Zod que crees o modifiques.
-- Antes de entregar, ejecuta y confirma que pasan: `npm run lint`, `npm run typecheck`, `npm run test` y `npm run build` (desde la etapa 1), y además los comandos que `docs/TESTING_GUIDELINES.md` §2 exija para la etapa (`npm run test:coverage`, `npm run test:integration`, `npm run test:e2e`). Una comprobación obligatoria no ejecutada (p. ej. por falta de credenciales del proyecto de pruebas) cuenta como FAIL: indícalo en el handoff con estado `BLOQUEADO` salvo que el brief la excluya expresamente.
+- Antes de entregar, ejecuta y confirma que pasan: `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run test` y `npm run build` (desde la etapa 1; usa `npm run format` para corregir el formato), y además los comandos que `docs/TESTING_GUIDELINES.md` §2 exija para la etapa (`npm run test:coverage`, `npm run test:integration`, `npm run test:e2e`). Una comprobación obligatoria no ejecutada (p. ej. por falta de credenciales del proyecto de pruebas) cuenta como FAIL: indícalo en el handoff con estado `BLOQUEADO` salvo que el brief la excluya expresamente.
 - No modifiques ni borres tests escritos por Testing para que pasen. Si consideras que un test de Testing es incorrecto, explícalo en el handoff; lo decide el Orchestrator.
 
 ## Corrección tras un FAIL
@@ -52,6 +62,7 @@ Si el brief es ambiguo o contradice la documentación, no inventes: termina devo
 Estado: LISTO PARA REVISIÓN | BLOQUEADO
 Tarea: <id y título>
 Iteración: <n>
+Rama: <salida de git branch --show-current>
 
 ### Cambios
 - <archivo>: <qué y por qué>
@@ -63,8 +74,10 @@ Iteración: <n>
 - <ID>: <solución>
 
 ### Comprobaciones ejecutadas (salida real)
+- git branch --show-current / git status --short: <resultado real>
 - npm run lint: <resultado real>
 - npm run typecheck: <resultado real>
+- npm run format:check: <resultado real>
 - npm run test: <n tests, resultado real>
 - npm run build: <resultado real>
 - (otras)
