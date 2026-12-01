@@ -7,7 +7,7 @@ Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](A
 | # | Etapa | Estado |
 |---|---|---|
 | 0 | Configuración multiagente | Completada |
-| 1 | Inicialización técnica | Completada (CI no ejecutada en GitHub: push pendiente de autorización) |
+| 1 | Inicialización técnica | Completada |
 | 2 | Base de datos y seguridad | Pendiente |
 | 3 | Autenticación | Pendiente |
 | 4 | Categorías | Pendiente |
@@ -50,7 +50,7 @@ Criterios de aceptación:
 - [x] `npm run lint`, `typecheck`, `format:check`, `test`, `build` pasan.
 - [x] Un test unitario smoke y un E2E smoke pasan.
 - [x] `tsconfig` con `strict: true`; `<html lang="es">`.
-- [x] Workflow de CI válido con lint, typecheck, format:check, test, test:coverage, build y E2E smoke sin BD en cada push/PR; integración (y E2E con BD, cuando existan) condicionados a la existencia de los secretos del entorno Supabase de pruebas (ARCHITECTURE §8, RNF-06). _Validado localmente (js-yaml + revisión); ejecución en GitHub pendiente del primer push autorizado._
+- [x] Workflow de CI válido con lint, typecheck, format:check, test, test:coverage, build y E2E smoke sin BD en cada push/PR; integración (y E2E con BD, cuando existan) condicionados a la existencia de los secretos del entorno Supabase de pruebas (ARCHITECTURE §8, RNF-06). _CI verificada en GitHub: run 46738746775 en `develop` en verde._
 - [x] Existen los scripts `test:coverage` y `test:integration` (ARCHITECTURE §8), y `start`, `format` y `format:check` (Prettier).
 - [x] Sin secretos versionados.
 
