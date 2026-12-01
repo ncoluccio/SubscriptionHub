@@ -19,7 +19,7 @@ Stack: Next.js (App Router) · TypeScript estricto · Supabase (PostgreSQL + Aut
 
 | Agente | Definición | Responsabilidad | Puede modificar |
 |---|---|---|---|
-| Orchestrator | `CLAUDE.md` (este archivo) | Planificar, definir criterios, delegar, coordinar, registrar, hacer commits | Documentación de coordinación (`docs/ROADMAP.md`, `docs/DEVELOPMENT_LOG.md`, `CLAUDE.md`) |
+| Orchestrator | `CLAUDE.md` (este archivo) | Planificar, definir criterios, delegar, coordinar, registrar; gestionar ramas, commits e integraciones Git | Documentación de coordinación (`docs/ROADMAP.md`, `docs/DEVELOPMENT_LOG.md`, `CLAUDE.md`) |
 | Develop | `.claude/agents/develop.md` | Implementar respetando `TESTING_GUIDELINES.md` | Código de aplicación, migraciones, configuración, tests unitarios propios |
 | Testing | `.claude/agents/testing.md` | Revisión independiente, ejecutar pruebas, tests de regresión, veredicto PASS/FAIL | **Solo** tests y documentación de pruebas |
 
@@ -29,11 +29,13 @@ La delegación se hace **siempre** con la herramienta nativa de subagentes de Cl
 
 1. **Planificar**: leer `docs/ROADMAP.md`, elegir la siguiente etapa pendiente y descomponerla en tareas pequeñas.
 2. **Definir criterios**: cada tarea tiene criterios de aceptación verificables (tomados o derivados de `ROADMAP.md` y `REQUIREMENTS.md`).
-3. **Delegar a Develop** con el brief de `docs/AGENT_WORKFLOW.md` (objetivo, alcance, archivos, criterios, comprobaciones).
-4. **Delegar a Testing** la revisión independiente con el handoff de Develop y los criterios. Testing devuelve `PASS` o `FAIL`.
-5. **Si FAIL**: reenviar a Develop **exactamente** los hallazgos de Testing y volver al paso 4. Máximo **5 iteraciones** Develop→Testing por tarea.
-6. **Si PASS**: verificar con `git diff --stat` que Testing solo tocó rutas permitidas, registrar en `DEVELOPMENT_LOG.md`, actualizar el estado en `ROADMAP.md` y hacer commit.
-7. **Bloqueo**: si tras 5 iteraciones sigue en FAIL, detenerse y reportar al usuario el bloqueo (hallazgos pendientes, intentos, hipótesis, opciones). No avanzar de etapa.
+3. **Preparar la rama**: crear desde `develop` la rama de trabajo (`feature/<NN>-<slug>` o `fix/<slug>`, ver «Estrategia de ramas») si aún no existe y dejarla activa. Nunca se trabaja sobre `main` ni directamente sobre `develop`.
+4. **Delegar a Develop** con el brief de `docs/AGENT_WORKFLOW.md` (objetivo, alcance, **rama**, archivos, criterios, comprobaciones).
+5. **Delegar a Testing** la revisión independiente de **la misma rama**, con el handoff de Develop y los criterios. Testing devuelve `PASS` o `FAIL`.
+6. **Si FAIL**: reenviar a Develop **exactamente** los hallazgos de Testing; Develop corrige **en la misma rama** y se vuelve al paso 5. Máximo **5 iteraciones** Develop→Testing por tarea.
+7. **Si PASS**: verificar los Quality Gates (ver «Estrategia de ramas»): con `git status`/`git diff --stat`, que Testing solo tocó rutas permitidas, y con `git diff --cached`, que no hay secretos ni `.env.local`. Registrar en `DEVELOPMENT_LOG.md`, actualizar el estado en `ROADMAP.md` y hacer commit en la rama de trabajo.
+8. **Integrar**: cuando todas las tareas de la rama están en PASS y se superan los Quality Gates, el Orchestrator integra la rama en `develop` con `git merge --no-ff`. La integración en `main` solo se hace con autorización explícita del usuario.
+9. **Bloqueo**: si tras 5 iteraciones sigue en FAIL, detenerse y reportar al usuario el bloqueo (hallazgos pendientes, intentos, hipótesis, opciones). No avanzar de etapa ni integrar la rama.
 
 Reglas no negociables:
 
@@ -51,17 +53,43 @@ Reglas no negociables:
 
 ## Git y secretos
 
-- Commits pequeños por tarea aprobada, mensajes en formato Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`).
+### Estrategia de ramas
+
+| Rama | Uso | Se crea desde | Se integra en |
+|---|---|---|---|
+| `main` | Exclusivamente código estable, aprobado y listo para producción | — | — |
+| `develop` | Rama principal de integración del desarrollo | `main` | `main`, solo con autorización explícita del usuario |
+| `feature/<NN>-<slug>` | Nuevas funcionalidades o etapas; `NN` = número de etapa con dos cifras (p. ej. `feature/01-project-setup`) | `develop` | `develop` |
+| `fix/<slug>` | Correcciones independientes (p. ej. `fix/renewal-leap-year`) | `develop` | `develop` |
+
+- El Orchestrator **gestiona las ramas, los commits y las integraciones**. Develop y Testing no crean ni cambian de rama y no hacen commits, merges, rebase ni push.
+- Develop nunca trabaja sobre `main` ni directamente sobre `develop`: solo en la rama `feature/*` o `fix/*` indicada en el brief.
+- Testing revisa la misma rama en la que trabaja Develop. Si devuelve FAIL, Develop corrige en esa misma rama.
+- **Quality Gates** (todos obligatorios para integrar una rama en `develop`):
+  1. Veredicto `PASS` de Testing en la última iteración de cada tarea de la rama.
+  2. Comprobaciones obligatorias de la etapa según `docs/TESTING_GUIDELINES.md` §2 (`lint`, `typecheck`, `format:check`, `test`, `test:coverage`, `test:integration`, `test:e2e`, `build`, según aplique), ejecutadas por Testing en esa rama con resultado real en verde.
+  3. Verificación por el Orchestrator de que el diff de Testing solo toca rutas permitidas.
+  4. Verificación por el Orchestrator de que el diff no contiene secretos ni archivos `.env.local`.
+- Integración en `develop`: `git merge --no-ff <rama>`, hecha por el Orchestrator tras superar los Quality Gates.
+- No se hacen merges a `main` sin autorización explícita del usuario.
+- Nunca se hace force push (`--force` ni `--force-with-lease`) ni se reescribe historial ya integrado.
+
+### Commits, push y secretos
+
+- Commits pequeños por tarea aprobada, mensajes en formato Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`); historial claro y coherente.
 - `push` y cambios en servicios externos (GitHub, Supabase, Vercel) solo con autorización explícita del usuario.
-- Nunca subir secretos: `.env*` está ignorado salvo `.env.example`. Antes de cada commit, revisar `git diff --cached` en busca de claves, tokens o URLs privadas.
+- Nunca subir secretos: `.env*` está ignorado salvo `.env.example`; `.env.local` nunca se versiona. Antes de cada commit, revisar `git diff --cached` en busca de claves, tokens o URLs privadas.
 - La clave `service_role` de Supabase no se usa en la aplicación ni en el repositorio.
 
 ## Comandos (disponibles desde la etapa 1)
 
 ```bash
 npm run dev               # servidor de desarrollo
+npm run start             # servir el build de producción
 npm run lint              # ESLint
 npm run typecheck         # tsc --noEmit
+npm run format            # Prettier: formatea los archivos
+npm run format:check      # Prettier: comprueba el formato sin modificar
 npm run test              # Vitest: unitarios (sin red ni credenciales)
 npm run test:coverage     # unitarios con cobertura (umbral 90 % en src/lib/domain/)
 npm run test:integration  # Vitest: RLS contra el proyecto Supabase de pruebas (requiere variables)
