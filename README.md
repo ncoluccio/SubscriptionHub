@@ -102,8 +102,8 @@ Desarrollo, pruebas y producción están separados:
 | Producción | Variables de entorno de Vercel | Proyecto de producción |
 
 - Es **obligatorio** un entorno Supabase independiente y aislado para cualquier prueba que use la base de datos. **Prohibido ejecutar pruebas automatizadas contra producción.** Ambas opciones (CLI local o un segundo proyecto remoto) son compatibles con el plan gratuito.
-- `npm run test:integration` y `npm run test:e2e` cargan explícitamente `.env.test.local` y **nunca** `.env.local`; no hace falta tocar `.env.local` para ejecutar las pruebas.
-- Una guardia (`tests/helpers/test-env.ts`) aborta las pruebas con BD si faltan variables, si no está la marca `SUPABASE_ENV=test`, si la URL no es válida o si coincide con la referencia de producción declarada en `SUPABASE_PRODUCTION_PROJECT_REF` (recomendado declararla).
+- `npm run test:integration` y `npm run test:e2e` cargan explícitamente `.env.test.local` y **nunca** `.env.local`; no hace falta tocar `.env.local` para ejecutar las pruebas. El servidor de la app que arranca Playwright se ejecuta con `NODE_ENV=test`, con lo que Next.js tampoco carga `.env.local`.
+- Una guardia (`tests/helpers/test-env.ts`) aborta las pruebas con BD si faltan variables, si no está la marca `SUPABASE_ENV=test`, si la URL no es válida o si coincide con la referencia de producción declarada en `SUPABASE_PRODUCTION_PROJECT_REF` (se acepta la ref o la URL `https://<ref>.supabase.co`; un valor no interpretable también aborta). Declararla es recomendable en local y **obligatorio en CI**: si existen los secretos de Supabase y falta la variable de repositorio `SUPABASE_PRODUCTION_PROJECT_REF`, el workflow falla.
 - Sin `.env.test.local`, `npm run test:integration` falla con un mensaje que explica qué configurar (nunca da un éxito simulado). Los tests de integración reales llegan en la etapa 2.
 
 Configuración de las pruebas con BD:

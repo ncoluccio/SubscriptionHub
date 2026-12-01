@@ -3,6 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 import { assertSupabaseTestEnv, loadTestEnvFile } from "./tests/helpers/test-env";
 
 // Los E2E nunca leen .env.local: solo .env.test.local (si existe) o el entorno (CI).
+// El servidor de la app que arranca Playwright tampoco (NODE_ENV=test, ver webServer).
 loadTestEnvFile();
 
 const baseURL = process.env.E2E_BASE_URL?.trim() || "http://localhost:3000";
@@ -35,10 +36,17 @@ export default defineConfig({
         url: baseURL,
         reuseExistingServer: false,
         timeout: 300_000,
-        // Las variables del proceso tienen prioridad sobre .env.local en Next.js:
-        // se fijan siempre (vacías si no hay entorno de pruebas) para que el servidor
-        // de E2E nunca use la configuración de desarrollo.
         env: {
+          // Con NODE_ENV=test, Next.js (comportamiento documentado de @next/env) NO
+          // carga .env.local en `next build` ni en `next start`: solo .env.test.local,
+          // .env.test y .env. Así el servidor de E2E nunca lee la configuración de
+          // desarrollo, sea cual sea la variable que se añada a .env.local. El bundle
+          // sigue siendo de producción (Next fija process.env.NODE_ENV="production"
+          // en el código compilado). Regresión: tests/unit/next-env-loading.test.ts.
+          NODE_ENV: "test",
+          // Además, las variables de Supabase se fijan siempre (vacías si no hay entorno
+          // de pruebas validado por la guardia): las variables del proceso tienen
+          // prioridad sobre cualquier archivo .env*.
           NEXT_PUBLIC_SUPABASE_URL: supabase?.supabaseUrl ?? "",
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: supabase?.publishableKey ?? "",
           NEXT_PUBLIC_SITE_URL: baseURL,

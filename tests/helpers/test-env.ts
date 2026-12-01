@@ -8,8 +8,9 @@
  *
  * - `loadTestEnvFile` carga explícitamente `.env.test.local` (nunca `.env.local`).
  * - `assertSupabaseTestEnv` aborta con un mensaje claro si la configuración no es
- *   segura: faltan variables, falta la marca `SUPABASE_ENV=test`, la URL no es válida
- *   o coincide con el proyecto de producción declarado.
+ *   segura: faltan variables, falta la marca `SUPABASE_ENV=test`, la URL no es válida,
+ *   `SUPABASE_PRODUCTION_PROJECT_REF` no es interpretable (se acepta la ref o la URL
+ *   del proyecto) o la URL coincide con el proyecto de producción declarado.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -60,6 +61,40 @@ export function loadTestEnvFile(dir: string = process.cwd(), target: EnvSource =
   return filePath;
 }
 
+/** Ref de proyecto Supabase: subdominio de `<ref>.supabase.co` (letras minúsculas y dígitos). */
+const PROJECT_REF_PATTERN = /^[a-z0-9]{1,63}$/;
+
+const SUPABASE_HOST_SUFFIX = ".supabase.co";
+
+/**
+ * Normaliza `SUPABASE_PRODUCTION_PROJECT_REF` a la ref del proyecto. Acepta la ref
+ * (`abcdefghijklmnopqrst`) o la URL del proyecto (`https://<ref>.supabase.co`, con o
+ * sin esquema). Si el valor no es interpretable, lanza `UnsafeTestEnvironmentError`
+ * en lugar de desactivar en silencio la barrera contra producción.
+ */
+export function parseProjectRef(value: string): string {
+  const raw = value.trim();
+  const normalized = raw.toLowerCase();
+  let ref = normalized;
+
+  if (/[./:]/.test(normalized)) {
+    let hostname = "";
+    try {
+      hostname = new URL(normalized.includes("://") ? normalized : `https://${normalized}`).hostname;
+    } catch {
+      hostname = "";
+    }
+    ref = hostname.endsWith(SUPABASE_HOST_SUFFIX) ? hostname.slice(0, -SUPABASE_HOST_SUFFIX.length) : "";
+  }
+
+  if (!PROJECT_REF_PATTERN.test(ref)) {
+    throw new UnsafeTestEnvironmentError(
+      `SUPABASE_PRODUCTION_PROJECT_REF no es válida ("${raw}"): debe ser la ref del proyecto de producción (solo letras minúsculas y dígitos, p. ej. "abcdefghijklmnopqrst") o su URL https://<ref>.supabase.co.`,
+    );
+  }
+  return ref;
+}
+
 function readVariable(env: EnvSource, name: string): string | undefined {
   const value = env[name]?.trim();
   return value ? value : undefined;
@@ -98,7 +133,8 @@ export function assertSupabaseTestEnv(env: EnvSource): SupabaseTestEnv {
     );
   }
 
-  const productionRef = readVariable(env, "SUPABASE_PRODUCTION_PROJECT_REF")?.toLowerCase();
+  const rawProductionRef = readVariable(env, "SUPABASE_PRODUCTION_PROJECT_REF");
+  const productionRef = rawProductionRef === undefined ? undefined : parseProjectRef(rawProductionRef);
   if (productionRef !== undefined && hostname.split(".")[0] === productionRef) {
     throw new UnsafeTestEnvironmentError(
       `NEXT_PUBLIC_SUPABASE_URL apunta al proyecto de producción (${productionRef}). Está prohibido ejecutar pruebas automatizadas contra producción.`,

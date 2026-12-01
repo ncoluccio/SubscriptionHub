@@ -43,6 +43,10 @@ jobs:
 
   # El contexto `secrets` no está disponible en el `if` de un job: este job
   # comprueba si existen los secretos del proyecto Supabase de PRUEBAS y lo publica como output.
+  # En CI es el propio workflow quien fija SUPABASE_ENV=test, así que esa marca no protege:
+  # la barrera automática es la variable SUPABASE_PRODUCTION_PROJECT_REF. Si hay secretos
+  # de Supabase y falta esa variable (o los secretos están incompletos), el job FALLA
+  # (y con él integration y e2e) en lugar de continuar sin protección.
   check-secrets:
     name: Comprobar secretos de Supabase de pruebas
     runs-on: ubuntu-latest
@@ -53,13 +57,22 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          PRODUCTION_REF: ${{ vars.SUPABASE_PRODUCTION_PROJECT_REF }}
         run: |
-          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_KEY" ]; then
-            echo "has-supabase=true" >> "$GITHUB_OUTPUT"
-          else
+          if [ -z "$SUPABASE_URL" ] && [ -z "$SUPABASE_KEY" ]; then
             echo "has-supabase=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Sin secretos de Supabase de pruebas: el job integration se omite."
+            exit 0
           fi
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::error::Secretos de Supabase de pruebas incompletos: define NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (o ninguno)."
+            exit 1
+          fi
+          if [ -z "$PRODUCTION_REF" ]; then
+            echo "::error::Hay secretos de Supabase pero falta la variable de repositorio SUPABASE_PRODUCTION_PROJECT_REF (ref del proyecto de producción). Es obligatoria en CI para que la guardia impida ejecutar pruebas contra producción."
+            exit 1
+          fi
+          echo "has-supabase=true" >> "$GITHUB_OUTPUT"
 
   integration:
     name: Integración (Supabase de pruebas)
@@ -83,7 +96,8 @@ jobs:
 
   # E2E: en la etapa 1 solo hay smoke de la página inicial, que no usa Supabase,
   # por lo que se ejecuta siempre. Si existen los secretos de pruebas, se pasan con
-  # SUPABASE_ENV=test y la guardia de tests/helpers/test-env.ts los valida.
+  # SUPABASE_ENV=test y la guardia de tests/helpers/test-env.ts los valida contra
+  # SUPABASE_PRODUCTION_PROJECT_REF (cuya presencia garantiza check-secrets).
   e2e:
     name: E2E (Playwright)
     needs: [check-secrets]
