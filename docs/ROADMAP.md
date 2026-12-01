@@ -8,7 +8,7 @@ Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](A
 |---|---|---|
 | 0 | Configuración multiagente | Completada |
 | 1 | Inicialización técnica | Completada |
-| 2 | Base de datos y seguridad | Pendiente |
+| 2 | Base de datos y seguridad | Completada (job `integration` pendiente de su primera ejecución en GitHub) |
 | 3 | Autenticación | Pendiente |
 | 4 | Categorías | Pendiente |
 | 5 | Suscripciones | Pendiente |
@@ -63,17 +63,17 @@ Criterios de aceptación:
 Tareas: Supabase CLI como `devDependency` y `supabase/config.jsonc` (ARCHITECTURE §9.1); migración con enums, tablas, índices, checks, FK compuestas, trigger `updated_at`, privilegios y políticas RLS (ARCHITECTURE §3); tipos generados `database.ts` (`npm run db:types`) y clientes Supabase servidor/navegador tipados; seed reproducible solo local; guardia con identificación explícita del entorno de pruebas; tests de integración (integridad y seguridad) y pgTAP; CI con integración obligatoria sobre Supabase local; documentación.
 
 Criterios de aceptación:
-- [ ] Supabase CLI como `devDependency`; `supabase/` inicializado y versionado sin secretos; `npx supabase start` arranca el entorno local.
-- [ ] `npx supabase db reset` aplica las migraciones desde cero y el seed sin errores.
-- [ ] Las 3 tablas con columnas, tipos, PK/FK, CHECK, NOT NULL, UNIQUE e índices según D1–D10.
-- [ ] RLS (y FORCE RLS) activado en las 3 tablas con políticas para las 4 operaciones; `anon` sin privilegios; sin `SECURITY DEFINER`.
-- [ ] Una categoría en uso y una suscripción con pagos no se pueden eliminar; borrar una cuenta borra todos sus datos (D2, D3).
-- [ ] Tipos generados desde el esquema real, versionados y al día; clientes tipados.
-- [ ] Seed reproducible con dos usuarios ficticios (D13).
-- [ ] Tests de integración y de restricciones (TESTING_GUIDELINES §3) pasan con `npm run test:integration` contra el Supabase local; `npm run test:db` pasa.
-- [ ] La guardia impide ejecutar pruebas contra producción y exige un destino identificado como de pruebas.
-- [ ] CI con el job `integration` obligatorio (no omitible) sobre Supabase local, sin claves en los logs.
-- [ ] No se usa `service_role` en ninguna parte.
+- [x] Supabase CLI como `devDependency`; `supabase/` inicializado y versionado sin secretos; `npx supabase start` arranca el entorno local.
+- [x] `npx supabase db reset` aplica las migraciones desde cero y el seed sin errores.
+- [x] Las 3 tablas con columnas, tipos, PK/FK, CHECK, NOT NULL, UNIQUE e índices según D1–D10.
+- [x] RLS (y FORCE RLS) activado en las 3 tablas con políticas para las 4 operaciones; `anon` sin privilegios; sin `SECURITY DEFINER`.
+- [x] Una categoría en uso y una suscripción con pagos no se pueden eliminar; borrar una cuenta borra todos sus datos (D2, D3).
+- [x] Tipos generados desde el esquema real, versionados y al día; clientes tipados.
+- [x] Seed reproducible con dos usuarios ficticios (D13).
+- [x] Tests de integración y de restricciones (TESTING_GUIDELINES §3) pasan con `npm run test:integration` contra el Supabase local; `npm run test:db` pasa.
+- [x] La guardia impide ejecutar pruebas contra producción y exige un destino identificado como de pruebas.
+- [x] CI con el job `integration` obligatorio (no omitible) sobre Supabase local, sin claves en los logs. _Validado localmente (YAML y simulación de pasos); primera ejecución en GitHub pendiente del push autorizado._
+- [x] No se usa `service_role` en ninguna parte.
 
 ## Etapa 3 — Autenticación
 

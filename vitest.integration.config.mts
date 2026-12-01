@@ -15,6 +15,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/integration/**/*.test.ts"],
+    // Borra las cuentas de prueba de la suite al inicio y al final, solo si el destino
+    // es Supabase local (TESTING_GUIDELINES §1.1 y §3).
+    globalSetup: ["tests/integration/global-setup.ts"],
     // Los archivos comparten la misma base de datos: se ejecutan en serie para que
     // los tiempos y los errores sean deterministas.
     fileParallelism: false,

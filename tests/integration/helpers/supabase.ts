@@ -4,7 +4,9 @@
  * - Solo se usa la clave publicable: clientes anónimos y clientes de usuarios reales
  *   (signUp + signInWithPassword). Nunca service_role ni clientes administrativos.
  * - Cada usuario tiene un email único por ejecución, así los tests no dependen de
- *   datos previos (ni del seed) ni del orden de ejecución.
+ *   datos previos (ni del seed) ni del orden de ejecución. El email sigue el patrón
+ *   exclusivo de la suite (`shub-it-…@example.test`) para que el globalSetup pueda
+ *   borrar las cuentas al terminar (solo en Supabase local, ver test-users-cleanup.ts).
  */
 import { randomUUID } from "node:crypto";
 
@@ -14,6 +16,8 @@ import { expect } from "vitest";
 import type { Database, TablesInsert } from "@/types/database";
 
 import { resolveSupabaseTestEnv } from "../../helpers/test-env";
+
+import { buildTestUserEmail } from "./test-users-cleanup";
 
 export type TypedClient = SupabaseClient<Database>;
 export type TableName = "categories" | "subscriptions" | "payments";
@@ -58,9 +62,9 @@ export interface TestUser {
   loose: LooseClient;
 }
 
-/** Registra un usuario nuevo (email único) e inicia sesión con él. */
+/** Registra un usuario nuevo (email único de la suite) e inicia sesión con él. */
 export async function createTestUser(prefix: string): Promise<TestUser> {
-  const email = `${prefix}+${Date.now()}-${randomUUID().slice(0, 8)}@example.test`;
+  const email = buildTestUserEmail(prefix, `${Date.now()}-${randomUUID().slice(0, 8)}`);
   const password = `pw-${randomUUID()}`;
 
   const signUp = await createAnonClient().auth.signUp({ email, password });

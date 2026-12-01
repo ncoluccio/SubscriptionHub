@@ -21,6 +21,7 @@ Documento mantenido por el agente **Testing**. **Develop debe cumplirlo**: una e
 - Nunca se usa `service_role` ni la `SECRET_KEY` local: ni en tests, ni en scripts, ni en CI. Las aserciones de seguridad se hacen con clientes de usuarios reales (clave publicable + `signUp`/`signInWithPassword`) y un cliente anónimo; lo que requiere privilegios (p. ej. borrar una cuenta de `auth.users`) se verifica con pgTAP como `postgres` local.
 - El servidor que arranca Playwright usa `NODE_ENV=test`, por lo que Next.js no carga `.env.local` (`tests/unit/playwright-config.test.ts` verifica que el `webServer` usa `NODE_ENV=test`, y `tests/unit/next-env-loading.test.ts` fija el comportamiento de `@next/env`, declarada en `devDependencies` con la misma versión que `next`, que con ese valor no carga `.env.local`).
 - Sin `.env.test.local` (ni variables en el entorno), `npm run test:integration` falla con un mensaje claro; nunca devuelve un éxito simulado.
+- **Limpieza de las cuentas de prueba**: los tests crean sus usuarios con el patrón de email exclusivo de la suite `shub-it-<etiqueta>+<marca>@example.test` (`buildTestUserEmail`). Como borrar una cuenta de `auth.users` exige privilegios que los tests no tienen (ni `service_role` ni funciones `SECURITY DEFINER`), el `globalSetup` de `vitest.integration.config.mts` (`tests/integration/global-setup.ts`) las borra **al inicio** (huérfanas de ejecuciones interrumpidas) **y al final**, solo si la guardia identifica el destino como **Supabase local**; con cualquier otro destino no borra nada y lo indica en la salida. Usa `supabase db query` de la CLI (devDependency), que se conecta como `postgres` al stack local del proyecto: no hay cadenas de conexión ni claves en el repositorio ni en variables. Solo borra emails con ese prefijo y el dominio `@example.test`, nunca las cuentas del seed (`ana@`, `bruno@`) ni otras; el borrado arrastra en cascada cualquier dato residual (D3). Es el mismo criterio que pgTAP (privilegios de `postgres` solo en local) y nunca se usa para aserciones. Tras cada ejecución, `auth.users` y `public` vuelven al estado del seed (2 cuentas; 8/13/13). `npx supabase db reset` también elimina cualquier cuenta residual.
 
 ## 2. Comprobaciones obligatorias por etapa
 
@@ -52,7 +53,7 @@ Estrategia de ramas en `CLAUDE.md` («Estrategia de ramas»). Testing revisa la 
 | Diff respecto a develop | `git diff develop...HEAD --stat` y `git diff --stat` | Ningún archivo fuera del alcance del brief |
 | Sin secretos rastreados | `git ls-files \| grep -E '(^\|/)\.env'` | Solo `.env.example` y `.env.test.example` (plantillas sin valores reales); ningún `.env.local`, `.env.test.local` ni otro `.env*` |
 | Sin secretos en el diff | Revisión de `git diff` y `git diff develop...HEAD` | Sin claves, tokens, `service_role` ni URLs privadas |
-| Sin cambios en `main` | `git log --oneline develop..main` | Salida vacía: `main` no tiene commits que no estén en `develop` (nada se ha commiteado ni integrado en `main` durante la tarea) |
+| Sin cambios en `main` | `git rev-parse main` y `git diff develop main --stat` | `git rev-parse main` coincide con el commit de `main` indicado en el brief (nada se ha commiteado ni integrado en `main` durante la tarea) y `git diff develop main` está vacío o solo contiene lo que el brief indique. (`git log develop..main` no sirve: tras un merge autorizado `--no-ff` a `main` siempre muestra ese commit de merge aunque `main` no haya cambiado) |
 
 Cualquier incumplimiento es un hallazgo `bloqueante`. Testing no crea ni cambia de rama, no commitea, no hace merge, rebase ni push.
 
@@ -80,7 +81,7 @@ Una rama solo se integra en `develop` (por el Orchestrator, con `git merge --no-
 - Mensajes de error en español.
 
 ### Integración (RLS y restricciones) — Supabase local de pruebas (§1.1), dos usuarios autenticados + cliente anónimo (`npm run test:integration`)
-Reglas: clientes con los permisos reales (clave publicable, sin clientes administrativos ni mocks de la BD); tras cada operación se relee el estado con el cliente propietario (no basta con el código de error ni con `data` vacío); usuarios con email único por ejecución; tests independientes del orden y del seed; limpieza de los datos creados con los propios clientes (pagos → suscripciones → categorías).
+Reglas: clientes con los permisos reales (clave publicable, sin clientes administrativos ni mocks de la BD); tras cada operación se relee el estado con el cliente propietario (no basta con el código de error ni con `data` vacío); usuarios con email único por ejecución; tests independientes del orden y del seed; limpieza de los datos creados con los propios clientes (pagos → suscripciones → categorías) y de las cuentas de prueba con el `globalSetup` de la suite (solo en Supabase local, §1.1); los usuarios se crean siempre con `createTestUser` para que su email siga el patrón de la suite.
 
 Integridad:
 - Categorías: creación válida (`user_id` desde la sesión); duplicado del mismo usuario (mayúsculas distintas) rechazado; mismo nombre en usuarios diferentes permitido; color inválido rechazado; nombre vacío, solo espacios o de 51 caracteres rechazado.
