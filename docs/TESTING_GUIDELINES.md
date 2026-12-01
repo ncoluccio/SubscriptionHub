@@ -1,0 +1,99 @@
+# Directrices de pruebas — SubscriptionHub
+
+Documento mantenido por el agente **Testing**. **Develop debe cumplirlo**: una entrega que no lo respete es `FAIL`.
+
+## 1. Niveles de prueba
+
+| Nivel | Herramienta | Ubicación | Qué cubre |
+|---|---|---|---|
+| Estático | ESLint, `tsc --noEmit` | — | Errores de tipos y estilo |
+| Unitario | Vitest | `tests/unit/` | `src/lib/domain/*`, esquemas Zod, utilidades |
+| Integración | Vitest | `tests/integration/` | RLS y restricciones de BD contra un proyecto Supabase de pruebas |
+| E2E | Playwright | `tests/e2e/` | Flujos de usuario en navegador |
+| Build | `next build` | — | Que la app compila para producción |
+
+## 2. Comprobaciones obligatorias por etapa
+
+| Etapa | lint | typecheck | unit | integración RLS | build | E2E | Otras |
+|---|---|---|---|---|---|---|---|
+| 0 | — | — | — | — | — | — | Revisión documental (ver §6) |
+| 1 | ✔ | ✔ | ✔ (smoke) | — | ✔ | ✔ (smoke) | CI configurada |
+| 2 | ✔ | ✔ | ✔ | ✔ | ✔ | — | Revisión de migraciones y políticas |
+| 3–7 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (flujos de la etapa) | — |
+| 8 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (responsive y tema) | Revisión de accesibilidad |
+| 9 | ✔ | ✔ | ✔ + cobertura | ✔ | ✔ | ✔ (suite completa) | `npm audit`, búsqueda de secretos |
+| 10 | — | — | — | — | ✔ (Vercel) | ✔ (smoke contra producción) | URL pública accesible |
+| 11 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | Documentación de entrega |
+
+Si una comprobación obligatoria no puede ejecutarse (p. ej. faltan credenciales del proyecto de pruebas), el resultado es `NO EJECUTADO` y el veredicto es `FAIL`, salvo que el brief del Orchestrator la excluya expresamente indicando el motivo.
+
+## 3. Pruebas obligatorias
+
+### Unitarias (dominio) — cobertura ≥ 90 % de líneas en `src/lib/domain/`
+- Equivalente mensual para las 4 periodicidades, incluyendo importes no divisibles (p. ej. 10,00 € trimestral).
+- Gasto mensual y anual: solo `active` suma; `paused` y `cancelled` no (RN-02, RN-03).
+- Próxima renovación: inicio futuro (= fecha de inicio), inicio hoy (= hoy), inicio pasado, fin de mes (31 → 28/29/30), año bisiesto, cambio de año, las 4 periodicidades (RN-05, RN-06).
+- Próximas renovaciones en 30 días: límites 0 y 30 incluidos, 31 excluido, excluye pausadas/canceladas (RN-07).
+- Dinero: conversión a céntimos, redondeo, formato `es-ES` EUR.
+- `todayInMadrid` con reloj simulado cerca de medianoche UTC (RN-08).
+
+### Unitarias (esquemas Zod)
+- Categoría: nombre vacío, solo espacios, 51 caracteres, color inválido.
+- Suscripción: importe 0, negativo, 3 decimales, > 99.999,99; periodicidad/estado inválidos; nombre > 100; notas > 500; fecha inválida.
+- Pago: fecha futura, importe ≤ 0.
+- Mensajes de error en español.
+
+### Integración (RLS) — proyecto Supabase de pruebas, dos usuarios
+- Usuario B no puede leer, actualizar ni borrar categorías, suscripciones ni pagos de A.
+- Usuario B no puede insertar filas con `user_id` de A.
+- Usuario B no puede asociar una suscripción a una categoría de A ni un pago a una suscripción de A.
+- Sin sesión (anon) no se lee nada.
+- Restricciones de BD: importe ≤ 0 rechazado, nombre de categoría duplicado (mayúsculas distintas) rechazado, borrar categoría → `category_id` null, borrar suscripción → pagos borrados.
+
+### E2E (Playwright) — flujos críticos
+- Registro → dashboard vacío; logout; login; acceso a ruta protegida sin sesión redirige a `/login`.
+- CRUD de categoría.
+- CRUD de suscripción y cambio de estado; el dashboard refleja los totales esperados.
+- Registrar y eliminar un pago; aparece en historial de la suscripción y global.
+- Búsqueda y filtros (incluido que persisten en la URL).
+- Responsive (viewport móvil 375 px) y cambio de tema en las pantallas principales (etapa 8).
+- Smoke contra producción (etapa 10): carga `/login`, registro e inicio de sesión de un usuario de prueba.
+
+Cada E2E crea su propio usuario con email único (`e2e+<timestamp>@example.test`) para no depender de estado previo.
+
+## 4. Reglas para Develop
+
+1. Todo cambio en `src/lib/domain/` o en un esquema Zod incluye sus tests unitarios.
+2. Ejecutar antes de entregar: `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, y reportar la salida real.
+3. Sin `any`, `@ts-ignore`, `eslint-disable` ni `.skip`/`.only` en tests sin justificación aceptada por el Orchestrator.
+4. Validación Zod en servidor en todas las Server Actions; nunca aceptar `user_id` del cliente.
+5. RLS activado en toda tabla nueva, con políticas para las 4 operaciones.
+6. Elementos interactivos con nombre accesible (label, `aria-label`) para que los tests usen `getByRole`/`getByLabel`.
+7. Textos visibles en español; importes con `formatEUR`; fechas con el formateador de `dates.ts`.
+8. No modificar ni borrar tests de Testing; discrepancias, al handoff.
+9. Sin secretos en el código; variables nuevas en `.env.example`.
+10. Los tests no dependen del orden de ejecución, de la fecha real (usar reloj simulado) ni de datos preexistentes.
+
+## 5. Convenciones de tests
+
+- Nombres descriptivos en español: `it('excluye las suscripciones pausadas del gasto mensual')`.
+- Patrón Arrange-Act-Assert; un comportamiento por test.
+- Playwright: selectores por rol/label/texto; `data-testid` solo como último recurso.
+- Tests de regresión: nombrar con el ID del hallazgo (`// Regresión H3 etapa 5`).
+
+## 6. Revisión documental (etapa 0)
+
+- Existen todos los archivos exigidos por la etapa.
+- Las definiciones de agentes tienen frontmatter válido (`name`, `description`, `tools`).
+- Coherencia entre documentos: mismas etapas, mismas reglas de negocio, mismo modelo de datos, mismos comandos.
+- Testing tiene prohibido modificar código de aplicación; Develop está obligado a cumplir este documento; el límite de 5 iteraciones está definido.
+- `.gitignore` excluye `.env*` salvo `.env.example`; `.env.example` no contiene valores reales.
+- No existe código de aplicación ni inicialización de Next.js.
+
+## 7. Clasificación de hallazgos
+
+| Severidad | Criterio | Bloquea |
+|---|---|---|
+| bloqueante | Falla una comprobación obligatoria, fuga de datos/secretos, funcionalidad del criterio no funciona | Sí |
+| mayor | Regla de negocio incorrecta, caso límite roto, falta test obligatorio, incumplimiento de estas directrices | Sí |
+| menor | Estilo, texto, mejora no requerida | No |
