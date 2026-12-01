@@ -56,16 +56,23 @@ Criterios de aceptación:
 
 ## Etapa 2 — Base de datos y seguridad
 
-**Objetivo**: esquema, RLS y clientes Supabase (RNF-02, RN-09, RN-11, RN-12).
+**Objetivo**: Supabase local, esquema, RLS, tipos y clientes Supabase, seed e integración en CI (RNF-02, RNF-06, RN-05, RN-09, RN-11, RN-12, RN-13; decisiones D1–D15 en ARCHITECTURE §9.6).
 
 **Rama**: `feature/02-database-security` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
 
-Tareas: migración con enums, tablas, índices, checks, trigger `updated_at` y políticas RLS (ARCHITECTURE §3); clientes Supabase servidor/navegador; tipos `database.ts`; tests de integración RLS.
+Tareas: Supabase CLI como `devDependency` y `supabase/config.jsonc` (ARCHITECTURE §9.1); migración con enums, tablas, índices, checks, FK compuestas, trigger `updated_at`, privilegios y políticas RLS (ARCHITECTURE §3); tipos generados `database.ts` (`npm run db:types`) y clientes Supabase servidor/navegador tipados; seed reproducible solo local; guardia con identificación explícita del entorno de pruebas; tests de integración (integridad y seguridad) y pgTAP; CI con integración obligatoria sobre Supabase local; documentación.
 
 Criterios de aceptación:
-- [ ] La migración se aplica sin errores en un proyecto Supabase limpio.
-- [ ] RLS activado en las 3 tablas con políticas para las 4 operaciones.
-- [ ] Tests de integración RLS y de restricciones (TESTING_GUIDELINES §3) pasan con `npm run test:integration`.
+- [ ] Supabase CLI como `devDependency`; `supabase/` inicializado y versionado sin secretos; `npx supabase start` arranca el entorno local.
+- [ ] `npx supabase db reset` aplica las migraciones desde cero y el seed sin errores.
+- [ ] Las 3 tablas con columnas, tipos, PK/FK, CHECK, NOT NULL, UNIQUE e índices según D1–D10.
+- [ ] RLS (y FORCE RLS) activado en las 3 tablas con políticas para las 4 operaciones; `anon` sin privilegios; sin `SECURITY DEFINER`.
+- [ ] Una categoría en uso y una suscripción con pagos no se pueden eliminar; borrar una cuenta borra todos sus datos (D2, D3).
+- [ ] Tipos generados desde el esquema real, versionados y al día; clientes tipados.
+- [ ] Seed reproducible con dos usuarios ficticios (D13).
+- [ ] Tests de integración y de restricciones (TESTING_GUIDELINES §3) pasan con `npm run test:integration` contra el Supabase local; `npm run test:db` pasa.
+- [ ] La guardia impide ejecutar pruebas contra producción y exige un destino identificado como de pruebas.
+- [ ] CI con el job `integration` obligatorio (no omitible) sobre Supabase local, sin claves en los logs.
 - [ ] No se usa `service_role` en ninguna parte.
 
 ## Etapa 3 — Autenticación
@@ -83,7 +90,7 @@ Criterios de aceptación:
 
 ## Etapa 4 — Categorías
 
-**Objetivo**: CRUD de categorías (RF-02, RN-11).
+**Objetivo**: CRUD de categorías (RF-02, RN-11, D2).
 
 **Rama**: `feature/04-categories` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
 
@@ -91,7 +98,7 @@ Criterios de aceptación:
 - [ ] Crear, listar, editar y eliminar con confirmación.
 - [ ] Color elegido de la paleta de RF-02.6; valores fuera de la paleta rechazados en servidor.
 - [ ] Nombre único por usuario (sin distinguir mayúsculas) con error claro.
-- [ ] Al borrar, sus suscripciones quedan "Sin categoría".
+- [ ] Una categoría en uso no se puede eliminar: la BD lo rechaza (D2) y la interfaz muestra un mensaje claro indicando que antes hay que reasignar sus suscripciones (p. ej. a "Sin categoría"). Una categoría sin suscripciones se elimina con confirmación.
 - [ ] Tests de esquema y E2E de CRUD pasan.
 
 ## Etapa 5 — Suscripciones
@@ -103,6 +110,9 @@ Criterios de aceptación:
 Criterios de aceptación:
 - [ ] CRUD completo con validación en cliente y servidor; importes en EUR (RN-13) convertidos a céntimos enteros en el dominio (RN-04).
 - [ ] Cambio de estado con `cancelled_at` coherente.
+- [ ] `billing_anchor_day` y `next_billing_date` calculados por el dominio desde la fecha de inicio al crear y editar (y al reactivar), coherentes con las checks de BD (RN-05, RN-06, D5).
+- [ ] Una suscripción con pagos no se puede eliminar: mensaje claro que ofrece cancelarla o eliminar antes sus pagos (RF-03.5, D3).
+- [ ] Descripción y sitio web opcionales validados con Zod (D6).
 - [ ] Próxima renovación correcta en listado y detalle, con "hoy" en `Europe/Madrid` (RN-08); "—" para `paused` y `cancelled` (RN-07).
 - [ ] Búsqueda, filtros combinables y orden, reflejados en la URL.
 - [ ] Tests unitarios de dominio (`billing.ts`, `money.ts`, `dates.ts`) con cobertura ≥ 90 % según `npm run test:coverage`.
@@ -115,7 +125,7 @@ Criterios de aceptación:
 **Rama**: `feature/06-payments` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
 
 Criterios de aceptación:
-- [ ] Registrar pago con importe por defecto de la suscripción; fecha futura rechazada.
+- [ ] Registrar pago con importe por defecto de la suscripción y la renovación a la que corresponde (`billing_period`); fecha futura rechazada; un segundo pago de la misma renovación se rechaza con un mensaje claro (D7).
 - [ ] Historial por suscripción y global con filtros de suscripción y fechas.
 - [ ] Eliminar pago con confirmación.
 - [ ] Tests de esquema y E2E pasan.

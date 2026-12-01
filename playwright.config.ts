@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { assertSupabaseTestEnv, loadTestEnvFile } from "./tests/helpers/test-env";
+import { loadTestEnvFile, resolveSupabaseTestEnv } from "./tests/helpers/test-env";
 
 // Los E2E nunca leen .env.local: solo .env.test.local (si existe) o el entorno (CI).
 // El servidor de la app que arranca Playwright tampoco (NODE_ENV=test, ver webServer).
@@ -14,7 +14,7 @@ const isLocalTarget = target.hostname === "localhost" || target.hostname === "12
 const hasSupabaseConfig = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim(),
 );
-const supabase = hasSupabaseConfig ? assertSupabaseTestEnv(process.env) : null;
+const supabase = hasSupabaseConfig ? resolveSupabaseTestEnv(process.env) : null;
 
 export default defineConfig({
   testDir: "./tests/e2e",

@@ -92,7 +92,11 @@ npm run format            # Prettier: formatea los archivos
 npm run format:check      # Prettier: comprueba el formato sin modificar
 npm run test              # Vitest: unitarios (sin red ni credenciales)
 npm run test:coverage     # unitarios con cobertura (umbral 90 % en src/lib/domain/)
-npm run test:integration  # Vitest: RLS contra el proyecto Supabase de pruebas (requiere variables)
+npm run test:integration  # Vitest: integridad y RLS contra el Supabase local de pruebas (requiere .env.test.local)
+npm run test:db           # pgTAP: esquema, RLS y borrados contra el Supabase local (etapa 2)
+npm run db:types          # regenera src/types/database.ts desde el Supabase local (etapa 2)
+npx supabase start        # arranca el Supabase local (Docker); npx supabase stop para pararlo
+npx supabase db reset     # recrea la BD local: migraciones + seed
 npm run test:e2e          # Playwright
 npm run build             # build de producción
 ```
