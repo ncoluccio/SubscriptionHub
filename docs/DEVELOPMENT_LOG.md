@@ -61,3 +61,72 @@ Resultado: PASS (2 hallazgos menores no bloqueantes).
 Comandos: `git status --short` / `git diff --stat` / `git diff` → 5 archivos permitidos, 15+/11−; `git diff HEAD --stat -- .gitignore .env.example` → sin cambios; frontmatter de `develop.md`/`testing.md` → OK; `git check-ignore -v .env` → exit 0; `.env.local` → exit 0; `.env.example` → exit 1; `cat .env.example` → sin valores reales; `find` de archivos de Next.js (sin `.git`) → sin resultados; grep de firma, `service_role`, variables y secretos → coherentes; `cat -A` del bloque de comandos de `CLAUDE.md` → alineado; cálculos a mano → 3,33 €; 6,66 € vs 6,67 €; 1,67 €. lint/typecheck/test/build → no aplican.
 Informe: docs/test-reports/etapa-00-menores-iter-1.md
 Notas: menores nuevos, aplazados a la etapa 1 como sugiere Testing: `ARCHITECTURE.md:197` dice "se recomienda" un proyecto Supabase de pruebas pero la línea 199 lo hace obligatorio; `README.md:46` no indica que `.env.local` debe apuntar al proyecto de pruebas para `test:integration`/`test:e2e`. Verificación del Orchestrator tras PASS: `git status` / `git diff --stat` → Testing solo añadió `docs/test-reports/etapa-00-menores-iter-1.md`.
+
+## Estrategia Git (previa a la etapa 1)
+
+### 2026-12-01 · Orchestrator · Preparación de ramas
+Resultado: el repositorio solo tenía la rama local `master` (sin remoto). Por indicación del usuario (la etapa 0 debe estar en `main`), se renombró a `main`.
+Comandos: `git branch -m master main` → OK; `git branch develop main` → OK; `git checkout -b feature/00-git-strategy develop` → OK. `main` = `develop` = `9282263`.
+
+### 2026-12-01 · Etapa 0 · Tarea 0.3 · Develop · Iteración 1 · Rama `feature/00-git-strategy`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: `git branch --show-current` → `feature/00-git-strategy`; `git status --short` → 7 archivos `M`; `git diff --stat` → 7 archivos, 172+/42−; `find` de package.json/next.config/src → sin resultados; `git ls-files | grep .env` → solo `.env.example`; greps de coherencia (`force`, `format:check`, `feature/`, `fix/`, `service_role`, "5 iteraciones") → coherentes. lint/typecheck/test/build → no aplican.
+Notas: estrategia Git del usuario incorporada a `CLAUDE.md`, `.claude/agents/develop.md`, `.claude/agents/testing.md`, `docs/AGENT_WORKFLOW.md`, `docs/TESTING_GUIDELINES.md` (§2.1 Verificaciones Git, §2.2 Quality Gates), `docs/ROADMAP.md` (rama por etapa) y `README.md`. Scripts `start`, `format`, `format:check` previstos desde la etapa 1.
+
+### 2026-12-01 · Etapa 0 · Tarea 0.3 · Testing · Iteración 1 · Rama `feature/00-git-strategy`
+Resultado: PASS (4 hallazgos menores).
+Comandos: `git branch --show-current` → `feature/00-git-strategy`; `git status` → 7 `M`; `git log --oneline develop..HEAD` → vacío; `git diff --stat` → 172+/42−; `git ls-files | grep -E '(^|/)\.env'` → solo `.env.example`; `git rev-parse main develop HEAD` → los tres en 9282263; `git check-ignore -v .env .env.local .env.example` → `.env` y `.env.local` ignorados, `.env.example` no; `git diff --quiet develop -- .gitignore .env.example ...` → sin cambios; inventario/frontmatter/greps → OK. lint/typecheck/test/build → no aplican (etapa documental).
+Informe: docs/test-reports/etapa-00-git-strategy-iter-1.md
+Notas: menores trasladados a la etapa 1: comando explícito para "sin cambios en main" (H1); `ARCHITECTURE.md` §8 sin `format:check` y "rama principal" ambigua (H2); criterio de CI de la etapa 1 sin `format:check` (H3); "nunca sobre main ni develop" en `AGENT_WORKFLOW.md:47` y `README.md:44` (H4). Verificación del Orchestrator tras PASS: `git status`/`git diff --stat` → Testing solo añadió su informe.
+
+### 2026-12-01 · Orchestrator · Integración de `feature/00-git-strategy`
+Comandos: `git commit` en `feature/00-git-strategy` → `a09b9b4`; `git switch develop` + `git merge --no-ff feature/00-git-strategy` → `06f5d15`; `git checkout -b feature/01-project-setup develop` → OK. `main` sin cambios (`9282263`).
+
+## Etapa 1 — Inicialización técnica
+
+### 2026-12-01 · Etapa 1 · Tarea 1.1 · Develop · Iteración 1 · Rama `feature/01-project-setup`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: `git branch --show-current` → `feature/01-project-setup`; `npm install` / `npm ci` → exit 0, 0 vulnerabilidades; `npm run lint` → exit 0; `npm run format:check` → OK; `npm run typecheck` → OK; `npm run test` → 2 archivos, 17 tests passed; `npm run test:coverage` → 17 passed, líneas 0/0 (sin código en `src/lib/domain/`), exit 0; prueba del umbral con archivo temporal sin tests en `src/lib/domain/` → "Coverage for lines (0%) does not meet global threshold (90%)", exit 1 (archivo borrado); `npm run test:integration` sin `.env.test.local` → exit 1, `UnsafeTestEnvironmentError` (faltan variables); con `.env.test.local` temporal válido → "No test files found", exit 1; con URL = ref de producción → aborta, exit 1; `npm run build` → OK; `npx playwright install chromium` → OK; `npm run test:e2e` → 2 passed; `npm run start` + `curl /` → 200; `npm run dev` + GET / → 200; `git check-ignore` → `.env.local`/`.env.test.local` ignorados, plantillas no; YAML de CI validado con js-yaml; actionlint → NO EJECUTADO (descarga denegada por permisos).
+Notas: Next.js 16.4.6, React 19.3.0, TypeScript 5.9.3, Tailwind 4.3.3, shadcn 4.23.1, Vitest 5.1.2, Playwright 1.65.1, Zod 4.6.7, @supabase/supabase-js 2.120.0, @supabase/ssr 0.12.7. Resueltos H-001/H-002 del usuario (entorno Supabase de pruebas obligatorio y aislado, `.env.test.local` con carga explícita, `.env.test.example`, guardia `tests/helpers/test-env.ts` con 15 tests) y H1–H4 de la revisión de la estrategia Git. Ronda adicional pedida por el Orchestrator antes de la revisión: RNF-06, criterio CI de ROADMAP y `develop.md:45` → `npm run format:check` OK. El Orchestrator corrigió `CLAUDE.md:81` (plantillas `.env.example`/`.env.test.example`) y el comentario de `typecheck`.
+
+### 2026-12-01 · Etapa 1 · Tarea 1.1 · Testing · Iteración 1 · Rama `feature/01-project-setup`
+Resultado: PASS (5 hallazgos menores).
+Comandos: verificaciones Git (rama, `git status`, `develop..HEAD` vacío, `git diff --stat` 11 archivos +113/−37, `git log develop..main` vacío, `.env` rastreados → solo `.env.example`, `git add -A --dry-run` → 47 archivos sin artefactos) → OK; búsqueda de secretos → OK; `npm ci` → exit 0, 618 paquetes, 0 vulnerabilidades; `npm run lint` / `format:check` / `typecheck` → exit 0; `npm run test` → 17 passed; `npm run test:coverage` → 0/0, exit 0 (con `--coverage.include='tests/helpers/**'` 100 %; con `src/app/**` falla por umbral, exit 1); `npm run build` → OK; `npm run start` + curl → 200; `npm run dev` + curl → 200; `npm run test:e2e` → 2 passed; `test:integration` sin configuración → exit 1 con mensaje claro; guardia con `.env.test.local` temporal → aborta en 6 escenarios inseguros, configuración válida → "No test files found" exit 1 (archivo borrado); `ci.yml` validado con js-yaml y tags v7 verificadas con `git ls-remote`; actionlint → NO EJECUTADO (no disponible); CI en GitHub y `test:integration` en verde → NO EJECUTADO (excluidos: push no autorizado, sin BD de pruebas hasta la etapa 2).
+Informe: docs/test-reports/etapa-01-project-setup-iter-1.md
+Notas: menores pendientes: H1 la guardia no detecta `SUPABASE_PRODUCTION_PROJECT_REF` escrito como URL completa; H2 en CI `SUPABASE_ENV=test` lo fija el workflow y `vars.SUPABASE_PRODUCTION_PROJECT_REF` es opcional; H3 `shadcn` en `dependencies`; H4 entradas *extraneous* en el lockfile; H5 el servidor E2E solo neutraliza tres variables de `.env.local`. Verificación del Orchestrator tras PASS: comparación de hashes de todos los archivos antes y después de la revisión → Testing solo añadió su informe; no queda `.env.test.local`.
+
+### 2026-12-01 · Etapa 1 · Orchestrator · Cierre
+Resultado: etapa 1 completada en `ROADMAP.md`. La CI no se ha ejecutado en GitHub (no hay remoto ni push autorizado).
+
+### 2026-12-01 · Orchestrator · Rama `fix/etapa-01-hallazgos-menores`
+Comandos: `git switch -c fix/etapa-01-hallazgos-menores develop` → OK (base `7f58373`), a petición del usuario para corregir los 5 menores de la tarea 1.1.
+
+### 2026-12-01 · Etapa 1 · Tarea 1.2 · Develop · Iteración 1 · Rama `fix/etapa-01-hallazgos-menores`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: `npm ci` → exit 0, 0 vulnerabilidades; `npm ls --depth=0` → exit 0 (28 directas, mismas versiones; 2 extraneous de `sharp`); `npm run lint` / `format:check` / `typecheck` → exit 0; `npm run test` → 3 archivos, 37 passed; `npm run test:coverage` → 37 passed, 0/0, exit 0; `npm run build` → OK; `npm run test:e2e` → 2 passed; `npm run test:integration` sin configuración → exit 1 con mensaje claro; reproducción de H1 con `.env.test.local` temporal → aborta (exit 1); tests nuevos contra `test-env.ts` de HEAD → 15 fallan; script de `check-secrets` en 4 casos → resultados esperados; YAML (js-yaml) → OK.
+Notas: H1 `parseProjectRef` (ref o URL → ref, validación `^[a-z0-9]{1,63}$`); H2 `check-secrets` falla si secretos incompletos o sin `vars.SUPABASE_PRODUCTION_PROJECT_REF`; H3 `shadcn` → devDependencies; H4 justificado (extraneous producidos por npm con `sharp`, reproducido en directorio aislado; lockfile sin cambios de versión); H5 `webServer` con `NODE_ENV=test` (Next no carga `.env.local`).
+
+### 2026-12-01 · Etapa 1 · Tarea 1.2 · Testing · Iteración 1 · Rama `fix/etapa-01-hallazgos-menores`
+Resultado: PASS (3 hallazgos menores nuevos).
+Comandos: verificaciones Git §2.1 → OK; `npm ci` → exit 0; `npm ls --depth=0` → exit 0; lint/format:check/typecheck → exit 0; `npm run test` → 37 passed (58 con los tests de Testing); `test:coverage` → exit 0; `build` → OK; `test:e2e` → 2 passed; `test:integration` sin configuración → exit 1 con mensaje claro; H1 con `.env.test.local` temporal y casos límite → correcto; tests de Develop contra `test-env.ts` anterior → 17 fallan; H5 con `.env.local` centinela → no se carga, control sí; build y `next start` con/sin `NODE_ENV=test` → salida idéntica; H2 script en 5 casos → correcto; H4 lockfile vs `develop` → 0 cambios de versión/integrity; YAML → OK.
+Informe: docs/test-reports/etapa-01-hallazgos-menores-iter-1.md
+Notas: tests añadidos por Testing: `tests/unit/test-env-edge-cases.test.ts`, `tests/unit/playwright-config.test.ts`. Menores nuevos: H-N1 `@next/env` importado sin declararse; H-N2 `TESTING_GUIDELINES.md:20` atribuye a un test lo que cubre otro; H-N3 `ci.yml:53` acepta una ref de solo espacios. Verificación del Orchestrator: comparación de hashes → Testing solo añadió esos 2 tests y su informe.
+
+### 2026-12-01 · Etapa 1 · Tarea 1.3 · Develop · Iteración 1 · Rama `fix/etapa-01-hallazgos-menores`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: `npm ci` → exit 0, 0 vulnerabilidades; `npm ls --depth=0` → exit 0 (incluye `@next/env@16.4.6`); lint/format:check/typecheck → exit 0; `npm run test` → 5 archivos, 58 passed; `test:coverage` → exit 0 (0/0); `build` → exit 0; `test:e2e` → 2 passed; `test:integration` sin configuración → exit 1 con mensaje claro; simulación de `check-secrets` (8 casos, incluida ref de solo espacios → exit 1); YAML → OK. Ajuste posterior pedido por el Orchestrator (mensaje de `parseProjectRef`): `npm run test` → 58 passed; lint/format:check/typecheck → exit 0.
+Notas: H-N1 `@next/env@16.4.6` en devDependencies (lockfile: 1 línea); H-N2 TESTING_GUIDELINES §1.1 y ARCHITECTURE §7 citan los dos tests; H-N3 `check-secrets` recorta espacios antes de comprobar; nota de mayúsculas en `.env.test.example`, ARCHITECTURE §7 y mensaje de error de `parseProjectRef`.
+
+### 2026-12-01 · Etapa 1 · Tarea 1.3 · Testing · Iteración 1 · Rama `fix/etapa-01-hallazgos-menores`
+Resultado: PASS (1 observación informativa, sin acción).
+Comandos: verificaciones Git §2.1 → OK (`develop..main` vacío); `npm ci` → exit 0; `npm ls --depth=0` → exit 0; lockfile vs HEAD → solo cambia la entrada raíz; lint/format:check/typecheck → exit 0; `npm run test` → 58 passed; `test:coverage` → exit 0; `build` → exit 0; `test:e2e` → 2 passed; `test:integration` sin configuración → exit 1 con mensaje claro; YAML → OK; simulación de `check-secrets` con `env -i` en 13 casos (espacios, tabuladores, saltos de línea) → resultados esperados; búsqueda de secretos → solo la ref ficticia de los tests.
+Informe: docs/test-reports/etapa-01-hallazgos-menores-iter-2.md
+Notas: observación: `tr -d '[:space:]'` quita también espacios internos; sin efecto porque solo se comprueba si está vacío. Verificación del Orchestrator: comparación de hashes → Testing solo añadió su informe.
+
+### 2026-12-01 · Orchestrator · Integración de `fix/etapa-01-hallazgos-menores`
+Resultado: tareas 1.2 y 1.3 en PASS; se integra en `develop` con `git merge --no-ff`. `main` sin cambios.
+
+### 2026-12-01 · Orchestrator · Remoto en GitHub y primera ejecución de CI
+Resultado: repositorio público `ncoluccio/SubscriptionHub` creado por autorización del usuario; CI en verde.
+Comandos: escaneo del historial completo (`git log -p --all`) en busca de claves/tokens/URLs de Supabase → sin coincidencias; `gh repo create ncoluccio/SubscriptionHub --public` → OK; `git remote add origin` → OK; `git push -u origin main develop feature/00-git-strategy feature/01-project-setup fix/etapa-01-hallazgos-menores` → OK (sin force push); `gh run watch 46738746775` → exit 0: "Comprobar secretos de Supabase de pruebas" ✓ (aviso: sin secretos, integration se omite), "Lint, typecheck, formato, unitarios y build" ✓ (42 s), "E2E (Playwright)" ✓ (2 passed), "Integración" omitido.
+Notas: la integración queda pendiente de configurar el entorno Supabase de pruebas (etapa 2), incluidos los secretos y `vars.SUPABASE_PRODUCTION_PROJECT_REF`.

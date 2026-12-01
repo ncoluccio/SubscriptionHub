@@ -2,10 +2,12 @@
 
 Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md). Una etapa se cierra solo cuando todas sus tareas tienen `PASS` y se cumplen sus criterios de aceptación. Las comprobaciones de cada etapa están en [TESTING_GUIDELINES.md §2](TESTING_GUIDELINES.md).
 
+**Ramas** (estrategia completa en [CLAUDE.md](../CLAUDE.md), «Estrategia de ramas»): a partir de la etapa 1, cada etapa se desarrolla en su propia rama `feature/<NN>-<slug>`, creada desde `develop` por el Orchestrator; las correcciones independientes usan `fix/<slug>`. Develop y Testing trabajan en esa misma rama. Tras `PASS` en todas las tareas y superar los Quality Gates ([TESTING_GUIDELINES.md §2.2](TESTING_GUIDELINES.md)), el Orchestrator integra la rama en `develop` con `git merge --no-ff`. La integración de `develop` en `main` solo se hace con autorización explícita del usuario (prevista antes de la publicación, etapa 10). Sin force push y sin secretos ni `.env.local` versionados.
+
 | # | Etapa | Estado |
 |---|---|---|
 | 0 | Configuración multiagente | Completada |
-| 1 | Inicialización técnica | Pendiente |
+| 1 | Inicialización técnica | Completada |
 | 2 | Base de datos y seguridad | Pendiente |
 | 3 | Autenticación | Pendiente |
 | 4 | Categorías | Pendiente |
@@ -40,19 +42,23 @@ Criterios de aceptación:
 
 **Objetivo**: proyecto Next.js funcional con todas las herramientas configuradas.
 
-Tareas: crear app Next.js (App Router, TypeScript strict, Tailwind, ESLint, `src/`); inicializar shadcn/ui; instalar Lucide, Recharts, Zod, `@supabase/ssr`, `@supabase/supabase-js`, `next-themes`; configurar Vitest (con `@vitest/coverage-v8`, umbral 90 % de líneas en `src/lib/domain/`) y Playwright; scripts `lint`, `typecheck`, `test`, `test:coverage`, `test:integration`, `test:e2e`, `build` (ARCHITECTURE §8); `ci.yml`; estructura de carpetas de ARCHITECTURE §2; página inicial placeholder en español.
+**Rama**: `feature/01-project-setup` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
+
+Tareas: crear app Next.js (App Router, TypeScript strict, Tailwind, ESLint, `src/`); inicializar shadcn/ui; instalar Lucide, Recharts, Zod, `@supabase/ssr`, `@supabase/supabase-js`, `next-themes`; configurar Vitest (con `@vitest/coverage-v8`, umbral 90 % de líneas en `src/lib/domain/`) y Playwright; configurar Prettier; scripts `dev`, `build`, `start`, `lint`, `typecheck`, `format`, `format:check`, `test`, `test:coverage`, `test:integration`, `test:e2e` (ARCHITECTURE §8); `ci.yml`; estructura de carpetas de ARCHITECTURE §2; página inicial placeholder en español.
 
 Criterios de aceptación:
-- [ ] `npm run lint`, `typecheck`, `test`, `build` pasan.
-- [ ] Un test unitario smoke y un E2E smoke pasan.
-- [ ] `tsconfig` con `strict: true`; `<html lang="es">`.
-- [ ] Workflow de CI válido con lint, typecheck, test y build en cada push/PR, y jobs de integración y E2E condicionados a la existencia de secretos.
-- [ ] Existen los scripts `test:coverage` y `test:integration` (ARCHITECTURE §8).
-- [ ] Sin secretos versionados.
+- [x] `npm run lint`, `typecheck`, `format:check`, `test`, `build` pasan.
+- [x] Un test unitario smoke y un E2E smoke pasan.
+- [x] `tsconfig` con `strict: true`; `<html lang="es">`.
+- [x] Workflow de CI válido con lint, typecheck, format:check, test, test:coverage, build y E2E smoke sin BD en cada push/PR; integración (y E2E con BD, cuando existan) condicionados a la existencia de los secretos del entorno Supabase de pruebas (ARCHITECTURE §8, RNF-06). _CI verificada en GitHub: run 46738746775 en `develop` en verde._
+- [x] Existen los scripts `test:coverage` y `test:integration` (ARCHITECTURE §8), y `start`, `format` y `format:check` (Prettier).
+- [x] Sin secretos versionados.
 
 ## Etapa 2 — Base de datos y seguridad
 
 **Objetivo**: esquema, RLS y clientes Supabase (RNF-02, RN-09, RN-11, RN-12).
+
+**Rama**: `feature/02-database-security` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
 
 Tareas: migración con enums, tablas, índices, checks, trigger `updated_at` y políticas RLS (ARCHITECTURE §3); clientes Supabase servidor/navegador; tipos `database.ts`; tests de integración RLS.
 
@@ -66,6 +72,8 @@ Criterios de aceptación:
 
 **Objetivo**: registro, login, logout y protección de rutas (RF-01).
 
+**Rama**: `feature/03-authentication` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
+
 Criterios de aceptación:
 - [ ] Registro, login y logout funcionan con mensajes en español.
 - [ ] Rutas protegidas redirigen a `/login` sin sesión; `/login` y `/register` redirigen a `/dashboard` con sesión.
@@ -77,6 +85,8 @@ Criterios de aceptación:
 
 **Objetivo**: CRUD de categorías (RF-02, RN-11).
 
+**Rama**: `feature/04-categories` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
+
 Criterios de aceptación:
 - [ ] Crear, listar, editar y eliminar con confirmación.
 - [ ] Color elegido de la paleta de RF-02.6; valores fuera de la paleta rechazados en servidor.
@@ -87,6 +97,8 @@ Criterios de aceptación:
 ## Etapa 5 — Suscripciones
 
 **Objetivo**: CRUD, estados, periodicidades, búsqueda y filtros (RF-03, RF-06, RN-01, RN-04, RN-05, RN-06, RN-07, RN-08, RN-09, RN-13).
+
+**Rama**: `feature/05-subscriptions` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
 
 Criterios de aceptación:
 - [ ] CRUD completo con validación en cliente y servidor; importes en EUR (RN-13) convertidos a céntimos enteros en el dominio (RN-04).
@@ -100,6 +112,8 @@ Criterios de aceptación:
 
 **Objetivo**: registro manual e historial (RF-04, RN-10).
 
+**Rama**: `feature/06-payments` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
+
 Criterios de aceptación:
 - [ ] Registrar pago con importe por defecto de la suscripción; fecha futura rechazada.
 - [ ] Historial por suscripción y global con filtros de suscripción y fechas.
@@ -109,6 +123,8 @@ Criterios de aceptación:
 ## Etapa 7 — Dashboard
 
 **Objetivo**: métricas, próximas renovaciones y gráfico (RF-05, RN-01, RN-02, RN-03, RN-04, RN-07, RN-08).
+
+**Rama**: `feature/07-dashboard` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
 
 Criterios de aceptación:
 - [ ] Gasto mensual y anual correctos según RN-01–RN-04 (verificado con datos conocidos en E2E; p. ej. tres suscripciones de 10,00 € trimestral → 120,00 €/año y 10,00 €/mes).
@@ -122,6 +138,8 @@ Criterios de aceptación:
 
 **Objetivo**: pulido de UX (RF-07, RNF-03).
 
+**Rama**: `feature/08-user-experience` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
+
 Criterios de aceptación:
 - [ ] Responsive sin desbordamiento horizontal a 375 px en todas las pantallas.
 - [ ] Tema claro/oscuro/sistema persistente y legible en todas las pantallas.
@@ -132,6 +150,8 @@ Criterios de aceptación:
 ## Etapa 9 — QA y seguridad
 
 **Objetivo**: verificación integral antes de publicar.
+
+**Rama**: `feature/09-qa-security` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
 
 Criterios de aceptación:
 - [ ] Suite completa (`test`, `test:integration`, `test:e2e`) en verde; cobertura de dominio ≥ 90 % según `npm run test:coverage`.
@@ -144,6 +164,8 @@ Criterios de aceptación:
 
 **Objetivo**: producción pública (RNF-07, RNF-08). Requiere autorización del usuario para acciones en GitHub, Supabase y Vercel.
 
+**Rama**: `feature/10-deployment` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates). Antes de desplegar, la integración de `develop` en `main` (rama de producción) se hace solo con autorización explícita del usuario.
+
 Criterios de aceptación:
 - [ ] Repositorio en GitHub con código y archivos de agentes, sin secretos.
 - [ ] Proyecto Supabase de producción con migraciones aplicadas.
@@ -153,6 +175,8 @@ Criterios de aceptación:
 ## Etapa 11 — Entrega
 
 **Objetivo**: documentación final para la entrevista.
+
+**Rama**: `feature/11-delivery` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
 
 Criterios de aceptación:
 - [ ] README con descripción, URL de producción, stack, instalación local, variables, scripts, pruebas y arquitectura multiagente.

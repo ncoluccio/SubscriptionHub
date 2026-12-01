@@ -26,10 +26,11 @@ blob-report/
 playwright/.cache/
 playwright/.auth/
 
-# Entorno y secretos
+# Entorno y secretos (.env.local = desarrollo, .env.test.local = pruebas; nunca se versionan)
 .env
 .env.*
 !.env.example
+!.env.test.example
 *.pem
 *.key
 

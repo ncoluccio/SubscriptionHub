@@ -6,29 +6,57 @@ Documento mantenido por el agente **Testing**. **Develop debe cumplirlo**: una e
 
 | Nivel | Herramienta | Ubicación | Qué cubre |
 |---|---|---|---|
-| Estático | ESLint, `tsc --noEmit` | — | Errores de tipos y estilo |
+| Estático | ESLint, `tsc --noEmit`, Prettier (`npm run format:check`) | — | Errores de tipos, estilo y formato |
 | Unitario | Vitest (`npm run test`; cobertura con `npm run test:coverage`) | `tests/unit/` | `src/lib/domain/*`, esquemas Zod, utilidades |
-| Integración | Vitest (`npm run test:integration`) | `tests/integration/` | RLS y restricciones de BD contra un proyecto Supabase de pruebas |
+| Integración | Vitest (`npm run test:integration`) | `tests/integration/` | RLS y restricciones de BD contra el entorno Supabase de pruebas aislado (ver §1.1) |
 | E2E | Playwright | `tests/e2e/` | Flujos de usuario en navegador |
 | Build | `next build` | — | Que la app compila para producción |
 
+### 1.1 Entorno de pruebas con base de datos
+
+- Es **obligatorio** un entorno Supabase independiente y aislado para cualquier prueba que interactúe con la BD: Supabase local (CLI) o un proyecto remoto exclusivo para pruebas (ambos compatibles con los planes gratuitos). **Prohibido ejecutar pruebas automatizadas contra la BD de producción.**
+- Desarrollo usa `.env.local` (plantilla `.env.example`); las pruebas usan `.env.test.local` (plantilla `.env.test.example`). `npm run test:integration` y `npm run test:e2e` cargan explícitamente `.env.test.local` y nunca `.env.local`; en CI las variables llegan de GitHub Secrets.
+- La guardia `assertSupabaseTestEnv` (`tests/helpers/test-env.ts`) aborta si faltan variables, si `SUPABASE_ENV` no es `test`, si la URL no es válida, si `SUPABASE_PRODUCTION_PROJECT_REF` no es interpretable (ref o URL `https://<ref>.supabase.co`) o si la URL coincide con ella. En CI esa variable es **obligatoria** cuando existen los secretos de Supabase (el job `check-secrets` falla si falta). Detalle en `ARCHITECTURE.md` §7 y §8.
+- El servidor que arranca Playwright usa `NODE_ENV=test`, por lo que Next.js no carga `.env.local` (`tests/unit/playwright-config.test.ts` verifica que el `webServer` usa `NODE_ENV=test`, y `tests/unit/next-env-loading.test.ts` fija el comportamiento de `@next/env`, declarada en `devDependencies` con la misma versión que `next`, que con ese valor no carga `.env.local`).
+- Sin `.env.test.local` (ni variables en el entorno), `npm run test:integration` falla con un mensaje claro; nunca devuelve un éxito simulado.
+
 ## 2. Comprobaciones obligatorias por etapa
 
-| Etapa | lint | typecheck | unit | integración RLS | build | E2E | Otras |
-|---|---|---|---|---|---|---|---|
-| 0 | — | — | — | — | — | — | Revisión documental (ver §6) |
-| 1 | ✔ | ✔ | ✔ (smoke) | — | ✔ | ✔ (smoke) | CI configurada |
-| 2 | ✔ | ✔ | ✔ | ✔ | ✔ | — | Revisión de migraciones y políticas |
-| 3–4, 6 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (flujos de la etapa) | — |
-| 5, 7 | ✔ | ✔ | ✔ + cobertura | ✔ | ✔ | ✔ (flujos de la etapa) | — |
-| 8 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (responsive y tema) | Revisión de accesibilidad |
-| 9 | ✔ | ✔ | ✔ + cobertura | ✔ | ✔ | ✔ (suite completa) | `npm audit`, búsqueda de secretos |
-| 10 | — | — | — | — | ✔ (Vercel) | ✔ (smoke contra producción) | URL pública accesible |
-| 11 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | Documentación de entrega |
+| Etapa | Git | lint | typecheck | format | unit | integración RLS | build | E2E | Otras |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | ✔ | — | — | — | — | — | — | — | Revisión documental (ver §6) |
+| 1 | ✔ | ✔ | ✔ | ✔ | ✔ (smoke) | — | ✔ | ✔ (smoke) | CI configurada |
+| 2 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | — | Revisión de migraciones y políticas |
+| 3–4, 6 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (flujos de la etapa) | — |
+| 5, 7 | ✔ | ✔ | ✔ | ✔ | ✔ + cobertura | ✔ | ✔ | ✔ (flujos de la etapa) | — |
+| 8 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (responsive y tema) | Revisión de accesibilidad |
+| 9 | ✔ | ✔ | ✔ | ✔ | ✔ + cobertura | ✔ | ✔ | ✔ (suite completa) | `npm audit`, búsqueda de secretos |
+| 10 | ✔ | — | — | — | — | — | ✔ (Vercel) | ✔ (smoke contra producción) | URL pública accesible |
+| 11 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | Documentación de entrega |
 
-Correspondencia con comandos: unit = `npm run test`; cobertura = `npm run test:coverage` (umbral 90 % de líneas en `src/lib/domain/`); integración RLS = `npm run test:integration`; E2E = `npm run test:e2e`.
+Correspondencia con comandos: Git = verificaciones de §2.1; format = `npm run format:check` (Prettier; existe desde la etapa 1 junto a `npm run format`); unit = `npm run test`; cobertura = `npm run test:coverage` (umbral 90 % de líneas en `src/lib/domain/`); integración RLS = `npm run test:integration`; E2E = `npm run test:e2e`.
 
 Si una comprobación obligatoria no puede ejecutarse (p. ej. faltan credenciales del proyecto de pruebas), el resultado es `NO EJECUTADO` y el veredicto es `FAIL`, salvo que el brief del Orchestrator la excluya expresamente indicando el motivo.
+
+### 2.1 Verificaciones Git (todas las etapas)
+
+Estrategia de ramas en `CLAUDE.md` («Estrategia de ramas»). Testing revisa la misma rama en la que trabajó Develop y ejecuta, registrando la salida real:
+
+| Verificación | Comando | Resultado esperado |
+|---|---|---|
+| Rama correcta | `git branch --show-current` | Coincide con el campo `Rama:` del brief (`feature/<NN>-<slug>` o `fix/<slug>`); nunca `main` ni `develop` |
+| Árbol de trabajo | `git status` | Solo cambios coherentes con el handoff de Develop y con los tests/informes de Testing |
+| Commits de la rama | `git log --oneline develop..HEAD` | Solo commits de la rama, en formato Conventional Commits |
+| Diff respecto a develop | `git diff develop...HEAD --stat` y `git diff --stat` | Ningún archivo fuera del alcance del brief |
+| Sin secretos rastreados | `git ls-files \| grep -E '(^\|/)\.env'` | Solo `.env.example` y `.env.test.example` (plantillas sin valores reales); ningún `.env.local`, `.env.test.local` ni otro `.env*` |
+| Sin secretos en el diff | Revisión de `git diff` y `git diff develop...HEAD` | Sin claves, tokens, `service_role` ni URLs privadas |
+| Sin cambios en `main` | `git log --oneline develop..main` | Salida vacía: `main` no tiene commits que no estén en `develop` (nada se ha commiteado ni integrado en `main` durante la tarea) |
+
+Cualquier incumplimiento es un hallazgo `bloqueante`. Testing no crea ni cambia de rama, no commitea, no hace merge, rebase ni push.
+
+### 2.2 Quality Gates
+
+Una rama solo se integra en `develop` (por el Orchestrator, con `git merge --no-ff`) cuando: (1) Testing ha emitido `PASS` en la última iteración de cada tarea de la rama; (2) las comprobaciones de la tabla de §2 para la etapa (Git, `lint`, `typecheck`, `format:check`, `test`, `test:coverage`, `test:integration`, `test:e2e`, `build`, según aplique) se han ejecutado en esa rama con resultado real en verde; (3) el Orchestrator ha verificado que el diff de Testing solo toca rutas permitidas, y (4) que no hay secretos ni `.env.local` en el diff. La integración en `main` requiere además autorización explícita del usuario.
 
 ## 3. Pruebas obligatorias
 
@@ -49,7 +77,7 @@ Si una comprobación obligatoria no puede ejecutarse (p. ej. faltan credenciales
 - Pago: fecha futura, importe ≤ 0.
 - Mensajes de error en español.
 
-### Integración (RLS) — proyecto Supabase de pruebas, dos usuarios (`npm run test:integration`)
+### Integración (RLS) — entorno Supabase de pruebas aislado (§1.1), dos usuarios (`npm run test:integration`)
 - Usuario B no puede leer, actualizar ni borrar categorías, suscripciones ni pagos de A.
 - Usuario B no puede insertar filas con `user_id` de A.
 - Usuario B no puede asociar una suscripción a una categoría de A ni un pago a una suscripción de A.
@@ -70,15 +98,17 @@ Cada E2E crea su propio usuario con email único (`e2e+<timestamp>@example.test`
 ## 4. Reglas para Develop
 
 1. Todo cambio en `src/lib/domain/` o en un esquema Zod incluye sus tests unitarios.
-2. Ejecutar antes de entregar: `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, y además los comandos que §2 exija para la etapa (`test:coverage`, `test:integration`, `test:e2e`), y reportar la salida real. `npm run test` no depende de red ni credenciales; las pruebas que las necesitan van en `test:integration`/`test:e2e`.
+2. Ejecutar antes de entregar: `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run test`, `npm run build`, y además los comandos que §2 exija para la etapa (`test:coverage`, `test:integration`, `test:e2e`), y reportar la salida real. `npm run test` no depende de red ni credenciales; las pruebas que las necesitan van en `test:integration`/`test:e2e`.
 3. Sin `any`, `@ts-ignore`, `eslint-disable` ni `.skip`/`.only` en tests sin justificación aceptada por el Orchestrator.
 4. Validación Zod en servidor en todas las Server Actions; nunca aceptar `user_id` del cliente.
 5. RLS activado en toda tabla nueva, con políticas para las 4 operaciones.
 6. Elementos interactivos con nombre accesible (label, `aria-label`) para que los tests usen `getByRole`/`getByLabel`.
 7. Textos visibles en español; importes con `formatEUR`; fechas con el formateador de `dates.ts`.
 8. No modificar ni borrar tests de Testing; discrepancias, al handoff.
-9. Sin secretos en el código; variables nuevas en `.env.example`.
+9. Sin secretos en el código; variables nuevas en `.env.example` (desarrollo) o `.env.test.example` (pruebas), con valor vacío.
 10. Los tests no dependen del orden de ejecución, de la fecha real (usar reloj simulado) ni de datos preexistentes.
+11. Trabajar solo en la rama indicada en el brief (comprobarlo con `git branch --show-current`), nunca en `main` ni `develop`; no crear ni cambiar ramas, no commitear, no hacer merge, rebase, push ni force push; no versionar secretos ni `.env.local`.
+12. Las pruebas con BD solo se ejecutan contra el entorno de pruebas aislado (§1.1), cargando `.env.test.local` y pasando por la guardia `assertSupabaseTestEnv`; nunca contra producción ni con `.env.local`.
 
 ## 5. Convenciones de tests
 
@@ -95,6 +125,7 @@ Cada E2E crea su propio usuario con email único (`e2e+<timestamp>@example.test`
 - Testing tiene prohibido modificar código de aplicación; Develop está obligado a cumplir este documento; el límite de 5 iteraciones está definido.
 - `.gitignore` excluye `.env*` salvo `.env.example`; `.env.example` no contiene valores reales.
 - No existe código de aplicación ni inicialización de Next.js.
+- La estrategia de ramas (`CLAUDE.md`) y los Quality Gates (§2.2) están documentados de forma coherente en `CLAUDE.md`, los agentes, `AGENT_WORKFLOW.md`, `ROADMAP.md` y `README.md`.
 
 ## 7. Clasificación de hallazgos
 

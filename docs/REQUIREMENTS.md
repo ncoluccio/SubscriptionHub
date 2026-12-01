@@ -89,7 +89,7 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 | RNF-03 | Accesibilidad: controles con label, navegación por teclado, contraste AA en ambos temas. |
 | RNF-04 | Rendimiento razonable: páginas principales renderizadas en servidor; sin peticiones N+1 evidentes. |
 | RNF-05 | Calidad: lint y typecheck sin errores; tests unitarios de dominio con cobertura ≥ 90 % de líneas en `src/lib/domain/` (medida con `npm run test:coverage`); E2E de flujos críticos. |
-| RNF-06 | CI en GitHub Actions: lint, typecheck, tests unitarios y build en cada push/PR; tests de integración y E2E en jobs que solo se ejecutan si existen los secretos del proyecto Supabase de pruebas. |
+| RNF-06 | CI en GitHub Actions: lint, typecheck, format:check, tests unitarios, cobertura (`test:coverage`), build y E2E smoke sin base de datos en cada push/PR; los tests de integración y los E2E que usan base de datos solo se ejecutan si existen los secretos del entorno Supabase de pruebas (nunca contra producción). |
 | RNF-07 | Despliegue gratuito en Vercel con URL pública; base de datos en Supabase (plan gratuito). |
 | RNF-08 | Código y archivos de agentes publicados en GitHub. |
 | RNF-09 | Mantenibilidad: estructura modular por funcionalidad, lógica de negocio pura y testeable. |
