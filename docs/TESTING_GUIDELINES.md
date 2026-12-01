@@ -16,7 +16,8 @@ Documento mantenido por el agente **Testing**. **Develop debe cumplirlo**: una e
 
 - Es **obligatorio** un entorno Supabase independiente y aislado para cualquier prueba que interactúe con la BD: Supabase local (CLI) o un proyecto remoto exclusivo para pruebas (ambos compatibles con los planes gratuitos). **Prohibido ejecutar pruebas automatizadas contra la BD de producción.**
 - Desarrollo usa `.env.local` (plantilla `.env.example`); las pruebas usan `.env.test.local` (plantilla `.env.test.example`). `npm run test:integration` y `npm run test:e2e` cargan explícitamente `.env.test.local` y nunca `.env.local`; en CI las variables llegan de GitHub Secrets.
-- La guardia `assertSupabaseTestEnv` (`tests/helpers/test-env.ts`) aborta si faltan variables, si `SUPABASE_ENV` no es `test`, si la URL no es válida o si coincide con `SUPABASE_PRODUCTION_PROJECT_REF`. Detalle en `ARCHITECTURE.md` §7.
+- La guardia `assertSupabaseTestEnv` (`tests/helpers/test-env.ts`) aborta si faltan variables, si `SUPABASE_ENV` no es `test`, si la URL no es válida, si `SUPABASE_PRODUCTION_PROJECT_REF` no es interpretable (ref o URL `https://<ref>.supabase.co`) o si la URL coincide con ella. En CI esa variable es **obligatoria** cuando existen los secretos de Supabase (el job `check-secrets` falla si falta). Detalle en `ARCHITECTURE.md` §7 y §8.
+- El servidor que arranca Playwright usa `NODE_ENV=test`, por lo que Next.js no carga `.env.local` (`tests/unit/playwright-config.test.ts` verifica que el `webServer` usa `NODE_ENV=test`, y `tests/unit/next-env-loading.test.ts` fija el comportamiento de `@next/env`, declarada en `devDependencies` con la misma versión que `next`, que con ese valor no carga `.env.local`).
 - Sin `.env.test.local` (ni variables en el entorno), `npm run test:integration` falla con un mensaje claro; nunca devuelve un éxito simulado.
 
 ## 2. Comprobaciones obligatorias por etapa

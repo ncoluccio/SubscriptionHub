@@ -97,3 +97,31 @@ Notas: menores pendientes: H1 la guardia no detecta `SUPABASE_PRODUCTION_PROJECT
 
 ### 2026-12-01 · Etapa 1 · Orchestrator · Cierre
 Resultado: etapa 1 completada en `ROADMAP.md`. La CI no se ha ejecutado en GitHub (no hay remoto ni push autorizado).
+
+### 2026-12-01 · Orchestrator · Rama `fix/etapa-01-hallazgos-menores`
+Comandos: `git switch -c fix/etapa-01-hallazgos-menores develop` → OK (base `7f58373`), a petición del usuario para corregir los 5 menores de la tarea 1.1.
+
+### 2026-12-01 · Etapa 1 · Tarea 1.2 · Develop · Iteración 1 · Rama `fix/etapa-01-hallazgos-menores`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: `npm ci` → exit 0, 0 vulnerabilidades; `npm ls --depth=0` → exit 0 (28 directas, mismas versiones; 2 extraneous de `sharp`); `npm run lint` / `format:check` / `typecheck` → exit 0; `npm run test` → 3 archivos, 37 passed; `npm run test:coverage` → 37 passed, 0/0, exit 0; `npm run build` → OK; `npm run test:e2e` → 2 passed; `npm run test:integration` sin configuración → exit 1 con mensaje claro; reproducción de H1 con `.env.test.local` temporal → aborta (exit 1); tests nuevos contra `test-env.ts` de HEAD → 15 fallan; script de `check-secrets` en 4 casos → resultados esperados; YAML (js-yaml) → OK.
+Notas: H1 `parseProjectRef` (ref o URL → ref, validación `^[a-z0-9]{1,63}$`); H2 `check-secrets` falla si secretos incompletos o sin `vars.SUPABASE_PRODUCTION_PROJECT_REF`; H3 `shadcn` → devDependencies; H4 justificado (extraneous producidos por npm con `sharp`, reproducido en directorio aislado; lockfile sin cambios de versión); H5 `webServer` con `NODE_ENV=test` (Next no carga `.env.local`).
+
+### 2026-12-01 · Etapa 1 · Tarea 1.2 · Testing · Iteración 1 · Rama `fix/etapa-01-hallazgos-menores`
+Resultado: PASS (3 hallazgos menores nuevos).
+Comandos: verificaciones Git §2.1 → OK; `npm ci` → exit 0; `npm ls --depth=0` → exit 0; lint/format:check/typecheck → exit 0; `npm run test` → 37 passed (58 con los tests de Testing); `test:coverage` → exit 0; `build` → OK; `test:e2e` → 2 passed; `test:integration` sin configuración → exit 1 con mensaje claro; H1 con `.env.test.local` temporal y casos límite → correcto; tests de Develop contra `test-env.ts` anterior → 17 fallan; H5 con `.env.local` centinela → no se carga, control sí; build y `next start` con/sin `NODE_ENV=test` → salida idéntica; H2 script en 5 casos → correcto; H4 lockfile vs `develop` → 0 cambios de versión/integrity; YAML → OK.
+Informe: docs/test-reports/etapa-01-hallazgos-menores-iter-1.md
+Notas: tests añadidos por Testing: `tests/unit/test-env-edge-cases.test.ts`, `tests/unit/playwright-config.test.ts`. Menores nuevos: H-N1 `@next/env` importado sin declararse; H-N2 `TESTING_GUIDELINES.md:20` atribuye a un test lo que cubre otro; H-N3 `ci.yml:53` acepta una ref de solo espacios. Verificación del Orchestrator: comparación de hashes → Testing solo añadió esos 2 tests y su informe.
+
+### 2026-12-01 · Etapa 1 · Tarea 1.3 · Develop · Iteración 1 · Rama `fix/etapa-01-hallazgos-menores`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: `npm ci` → exit 0, 0 vulnerabilidades; `npm ls --depth=0` → exit 0 (incluye `@next/env@16.4.6`); lint/format:check/typecheck → exit 0; `npm run test` → 5 archivos, 58 passed; `test:coverage` → exit 0 (0/0); `build` → exit 0; `test:e2e` → 2 passed; `test:integration` sin configuración → exit 1 con mensaje claro; simulación de `check-secrets` (8 casos, incluida ref de solo espacios → exit 1); YAML → OK. Ajuste posterior pedido por el Orchestrator (mensaje de `parseProjectRef`): `npm run test` → 58 passed; lint/format:check/typecheck → exit 0.
+Notas: H-N1 `@next/env@16.4.6` en devDependencies (lockfile: 1 línea); H-N2 TESTING_GUIDELINES §1.1 y ARCHITECTURE §7 citan los dos tests; H-N3 `check-secrets` recorta espacios antes de comprobar; nota de mayúsculas en `.env.test.example`, ARCHITECTURE §7 y mensaje de error de `parseProjectRef`.
+
+### 2026-12-01 · Etapa 1 · Tarea 1.3 · Testing · Iteración 1 · Rama `fix/etapa-01-hallazgos-menores`
+Resultado: PASS (1 observación informativa, sin acción).
+Comandos: verificaciones Git §2.1 → OK (`develop..main` vacío); `npm ci` → exit 0; `npm ls --depth=0` → exit 0; lockfile vs HEAD → solo cambia la entrada raíz; lint/format:check/typecheck → exit 0; `npm run test` → 58 passed; `test:coverage` → exit 0; `build` → exit 0; `test:e2e` → 2 passed; `test:integration` sin configuración → exit 1 con mensaje claro; YAML → OK; simulación de `check-secrets` con `env -i` en 13 casos (espacios, tabuladores, saltos de línea) → resultados esperados; búsqueda de secretos → solo la ref ficticia de los tests.
+Informe: docs/test-reports/etapa-01-hallazgos-menores-iter-2.md
+Notas: observación: `tr -d '[:space:]'` quita también espacios internos; sin efecto porque solo se comprueba si está vacío. Verificación del Orchestrator: comparación de hashes → Testing solo añadió su informe.
+
+### 2026-12-01 · Orchestrator · Integración de `fix/etapa-01-hallazgos-menores`
+Resultado: tareas 1.2 y 1.3 en PASS; se integra en `develop` con `git merge --no-ff`. `main` sin cambios.

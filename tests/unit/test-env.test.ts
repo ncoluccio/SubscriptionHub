@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   assertSupabaseTestEnv,
   loadTestEnvFile,
+  parseProjectRef,
   UnsafeTestEnvironmentError,
   type EnvSource,
 } from "../helpers/test-env";
@@ -68,6 +69,45 @@ describe("assertSupabaseTestEnv", () => {
     ).toThrowError(/apunta al proyecto de producción/);
   });
 
+  // Regresión H1 (etapa 1): una URL completa en SUPABASE_PRODUCTION_PROJECT_REF
+  // desactivaba en silencio la barrera contra producción.
+  it.each([
+    "https://prodref456.supabase.co",
+    "https://prodref456.supabase.co/",
+    "https://ProdRef456.supabase.co/rest/v1",
+    "prodref456.supabase.co",
+    "  https://prodref456.supabase.co  ",
+  ])("aborta si la URL de pruebas es la de producción declarada como URL (%s)", (productionRef) => {
+    expect(() =>
+      assertSupabaseTestEnv({
+        ...remoteTestEnv,
+        NEXT_PUBLIC_SUPABASE_URL: "https://prodref456.supabase.co",
+        SUPABASE_PRODUCTION_PROJECT_REF: productionRef,
+      }),
+    ).toThrowError(/apunta al proyecto de producción \(prodref456\)/);
+  });
+
+  it("acepta la ref de producción escrita como URL si la URL de pruebas es otra", () => {
+    expect(
+      assertSupabaseTestEnv({ ...remoteTestEnv, SUPABASE_PRODUCTION_PROJECT_REF: "https://prodref456.supabase.co" })
+        .target,
+    ).toBe("remote");
+  });
+
+  it.each([
+    "https://prod.example.com",
+    "https://",
+    "prod_ref",
+    "prod-ref",
+    "https://a.b.supabase.co",
+    "postgres://user@db.prodref456.supabase.co:5432/postgres",
+    "ref con espacios",
+  ])("aborta con un mensaje claro si SUPABASE_PRODUCTION_PROJECT_REF no es interpretable (%s)", (productionRef) => {
+    expect(() =>
+      assertSupabaseTestEnv({ ...remoteTestEnv, SUPABASE_PRODUCTION_PROJECT_REF: productionRef }),
+    ).toThrowError(/SUPABASE_PRODUCTION_PROJECT_REF no es válida/);
+  });
+
   it("aborta si la URL no es válida", () => {
     expect(() => assertSupabaseTestEnv({ ...remoteTestEnv, NEXT_PUBLIC_SUPABASE_URL: "no-es-una-url" })).toThrowError(
       /no es una URL válida/,
@@ -101,6 +141,21 @@ describe("assertSupabaseTestEnv", () => {
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "clave-local",
       }),
     ).toEqual({ supabaseUrl: "http://127.0.0.1:54321", publishableKey: "clave-local", target: "local" });
+  });
+});
+
+describe("parseProjectRef", () => {
+  it.each([
+    ["abcdefghijklmnopqrst", "abcdefghijklmnopqrst"],
+    ["ABCDEFGHIJKLMNOPQRST", "abcdefghijklmnopqrst"],
+    ["https://abcdefghijklmnopqrst.supabase.co", "abcdefghijklmnopqrst"],
+    ["abcdefghijklmnopqrst.supabase.co/", "abcdefghijklmnopqrst"],
+  ])("normaliza %s a la ref %s", (value, expected) => {
+    expect(parseProjectRef(value)).toBe(expected);
+  });
+
+  it("lanza UnsafeTestEnvironmentError si el valor no es una ref ni una URL de Supabase", () => {
+    expect(() => parseProjectRef("https://prod.example.com")).toThrowError(UnsafeTestEnvironmentError);
   });
 });
 
