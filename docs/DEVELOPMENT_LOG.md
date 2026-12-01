@@ -125,3 +125,8 @@ Notas: observación: `tr -d '[:space:]'` quita también espacios internos; sin e
 
 ### 2026-12-01 · Orchestrator · Integración de `fix/etapa-01-hallazgos-menores`
 Resultado: tareas 1.2 y 1.3 en PASS; se integra en `develop` con `git merge --no-ff`. `main` sin cambios.
+
+### 2026-12-01 · Orchestrator · Remoto en GitHub y primera ejecución de CI
+Resultado: repositorio público `ncoluccio/SubscriptionHub` creado por autorización del usuario; CI en verde.
+Comandos: escaneo del historial completo (`git log -p --all`) en busca de claves/tokens/URLs de Supabase → sin coincidencias; `gh repo create ncoluccio/SubscriptionHub --public` → OK; `git remote add origin` → OK; `git push -u origin main develop feature/00-git-strategy feature/01-project-setup fix/etapa-01-hallazgos-menores` → OK (sin force push); `gh run watch 46738746775` → exit 0: "Comprobar secretos de Supabase de pruebas" ✓ (aviso: sin secretos, integration se omite), "Lint, typecheck, formato, unitarios y build" ✓ (42 s), "E2E (Playwright)" ✓ (2 passed), "Integración" omitido.
+Notas: la integración queda pendiente de configurar el entorno Supabase de pruebas (etapa 2), incluidos los secretos y `vars.SUPABASE_PRODUCTION_PROJECT_REF`.
