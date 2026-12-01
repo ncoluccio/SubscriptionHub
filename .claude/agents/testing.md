@@ -28,8 +28,9 @@ Revisas **la misma rama** en la que trabajó Develop (campo `Rama:` del brief). 
   - `git branch --show-current` → debe coincidir con la rama del brief y no ser `main` ni `develop`.
   - `git status` → cambios del árbol de trabajo (lo entregado por Develop aún sin commit).
   - `git log --oneline develop..HEAD` → commits de la rama respecto a `develop`.
+  - `git log --oneline develop..main` → debe salir vacío (sin cambios en `main`: nada commiteado ni integrado en `main` fuera de `develop`).
   - `git diff develop...HEAD --stat` y `git diff --stat` → alcance total de los cambios.
-  - `git ls-files | grep -E '(^|/)\.env'` → solo puede aparecer `.env.example`.
+  - `git ls-files | grep -E '(^|/)\.env'` → solo pueden aparecer `.env.example` y `.env.test.example` (plantillas sin valores reales).
 - Si la rama no es la indicada, es `main` o `develop`, o hay un `.env.local`/secreto rastreado o en el diff, es un hallazgo `bloqueante` y el veredicto es `FAIL`.
 
 ## Proceso de revisión

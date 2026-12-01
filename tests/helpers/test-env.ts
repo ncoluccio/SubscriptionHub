@@ -1,0 +1,113 @@
+/**
+ * Guardia del entorno de pruebas con base de datos.
+ *
+ * Las pruebas que interactúan con Supabase (`npm run test:integration` y, cuando
+ * existan, los E2E con BD) deben ejecutarse SIEMPRE contra un entorno aislado de
+ * pruebas: Supabase local (CLI) o un proyecto remoto exclusivo para pruebas.
+ * Nunca contra producción.
+ *
+ * - `loadTestEnvFile` carga explícitamente `.env.test.local` (nunca `.env.local`).
+ * - `assertSupabaseTestEnv` aborta con un mensaje claro si la configuración no es
+ *   segura: faltan variables, falta la marca `SUPABASE_ENV=test`, la URL no es válida
+ *   o coincide con el proyecto de producción declarado.
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseEnv } from "node:util";
+
+export const TEST_ENV_FILE = ".env.test.local";
+
+/** Valor obligatorio de `SUPABASE_ENV` para ejecutar pruebas con BD. */
+export const TEST_ENV_MARKER = "test";
+
+const REQUIRED_VARIABLES = [
+  "SUPABASE_ENV",
+  "NEXT_PUBLIC_SUPABASE_URL",
+  "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+] as const;
+
+const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+const HELP = `Copia .env.test.example a ${TEST_ENV_FILE} y complétalo con los datos del entorno Supabase de pruebas (local o proyecto remoto exclusivo para pruebas). Consulta README.md, sección «Pruebas y entornos».`;
+
+export type EnvSource = Record<string, string | undefined>;
+
+export interface SupabaseTestEnv {
+  supabaseUrl: string;
+  publishableKey: string;
+  target: "local" | "remote";
+}
+
+export class UnsafeTestEnvironmentError extends Error {
+  constructor(reason: string) {
+    super(`Pruebas con base de datos abortadas: ${reason}\n${HELP}`);
+    this.name = "UnsafeTestEnvironmentError";
+  }
+}
+
+/**
+ * Carga `.env.test.local` del directorio indicado en `target`. Si el archivo existe,
+ * sus valores prevalecen sobre los ya definidos (la configuración de pruebas es la
+ * explícita). Nunca lee `.env.local`. Devuelve la ruta cargada o `null` si no existe.
+ */
+export function loadTestEnvFile(dir: string = process.cwd(), target: EnvSource = process.env): string | null {
+  const filePath = join(dir, TEST_ENV_FILE);
+  if (!existsSync(filePath)) return null;
+  const parsed = parseEnv(readFileSync(filePath, "utf8"));
+  for (const [key, value] of Object.entries(parsed)) {
+    if (value !== undefined) target[key] = value;
+  }
+  return filePath;
+}
+
+function readVariable(env: EnvSource, name: string): string | undefined {
+  const value = env[name]?.trim();
+  return value ? value : undefined;
+}
+
+/**
+ * Valida que la configuración apunta a un entorno Supabase de pruebas y lo devuelve.
+ * Lanza `UnsafeTestEnvironmentError` en caso contrario.
+ */
+export function assertSupabaseTestEnv(env: EnvSource): SupabaseTestEnv {
+  const missing = REQUIRED_VARIABLES.filter((name) => readVariable(env, name) === undefined);
+  if (missing.length > 0) {
+    throw new UnsafeTestEnvironmentError(`faltan variables obligatorias: ${missing.join(", ")}.`);
+  }
+
+  const marker = readVariable(env, "SUPABASE_ENV");
+  if (marker !== TEST_ENV_MARKER) {
+    throw new UnsafeTestEnvironmentError(
+      `SUPABASE_ENV debe ser "${TEST_ENV_MARKER}" para ejecutar pruebas con base de datos (valor actual: "${marker}").`,
+    );
+  }
+
+  const rawUrl = readVariable(env, "NEXT_PUBLIC_SUPABASE_URL") ?? "";
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new UnsafeTestEnvironmentError(`NEXT_PUBLIC_SUPABASE_URL no es una URL válida ("${rawUrl}").`);
+  }
+
+  const hostname = url.hostname.toLowerCase();
+  const target = LOCAL_HOSTNAMES.has(hostname) ? "local" : "remote";
+  if (target === "local" ? url.protocol !== "http:" && url.protocol !== "https:" : url.protocol !== "https:") {
+    throw new UnsafeTestEnvironmentError(
+      `NEXT_PUBLIC_SUPABASE_URL debe usar https (o http solo para Supabase local): "${rawUrl}".`,
+    );
+  }
+
+  const productionRef = readVariable(env, "SUPABASE_PRODUCTION_PROJECT_REF")?.toLowerCase();
+  if (productionRef !== undefined && hostname.split(".")[0] === productionRef) {
+    throw new UnsafeTestEnvironmentError(
+      `NEXT_PUBLIC_SUPABASE_URL apunta al proyecto de producción (${productionRef}). Está prohibido ejecutar pruebas automatizadas contra producción.`,
+    );
+  }
+
+  return {
+    supabaseUrl: url.origin,
+    publishableKey: readVariable(env, "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY") ?? "",
+    target,
+  };
+}

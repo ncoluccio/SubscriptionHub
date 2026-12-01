@@ -7,7 +7,7 @@ Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](A
 | # | Etapa | Estado |
 |---|---|---|
 | 0 | Configuración multiagente | Completada |
-| 1 | Inicialización técnica | Pendiente |
+| 1 | Inicialización técnica | Completada (CI no ejecutada en GitHub: push pendiente de autorización) |
 | 2 | Base de datos y seguridad | Pendiente |
 | 3 | Autenticación | Pendiente |
 | 4 | Categorías | Pendiente |
@@ -47,12 +47,12 @@ Criterios de aceptación:
 Tareas: crear app Next.js (App Router, TypeScript strict, Tailwind, ESLint, `src/`); inicializar shadcn/ui; instalar Lucide, Recharts, Zod, `@supabase/ssr`, `@supabase/supabase-js`, `next-themes`; configurar Vitest (con `@vitest/coverage-v8`, umbral 90 % de líneas en `src/lib/domain/`) y Playwright; configurar Prettier; scripts `dev`, `build`, `start`, `lint`, `typecheck`, `format`, `format:check`, `test`, `test:coverage`, `test:integration`, `test:e2e` (ARCHITECTURE §8); `ci.yml`; estructura de carpetas de ARCHITECTURE §2; página inicial placeholder en español.
 
 Criterios de aceptación:
-- [ ] `npm run lint`, `typecheck`, `format:check`, `test`, `build` pasan.
-- [ ] Un test unitario smoke y un E2E smoke pasan.
-- [ ] `tsconfig` con `strict: true`; `<html lang="es">`.
-- [ ] Workflow de CI válido con lint, typecheck, test y build en cada push/PR, y jobs de integración y E2E condicionados a la existencia de secretos.
-- [ ] Existen los scripts `test:coverage` y `test:integration` (ARCHITECTURE §8), y `start`, `format` y `format:check` (Prettier).
-- [ ] Sin secretos versionados.
+- [x] `npm run lint`, `typecheck`, `format:check`, `test`, `build` pasan.
+- [x] Un test unitario smoke y un E2E smoke pasan.
+- [x] `tsconfig` con `strict: true`; `<html lang="es">`.
+- [x] Workflow de CI válido con lint, typecheck, format:check, test, test:coverage, build y E2E smoke sin BD en cada push/PR; integración (y E2E con BD, cuando existan) condicionados a la existencia de los secretos del entorno Supabase de pruebas (ARCHITECTURE §8, RNF-06). _Validado localmente (js-yaml + revisión); ejecución en GitHub pendiente del primer push autorizado._
+- [x] Existen los scripts `test:coverage` y `test:integration` (ARCHITECTURE §8), y `start`, `format` y `format:check` (Prettier).
+- [x] Sin secretos versionados.
 
 ## Etapa 2 — Base de datos y seguridad
 
