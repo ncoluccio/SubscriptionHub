@@ -8,7 +8,7 @@ Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](A
 |---|---|---|
 | 0 | Configuración multiagente | Completada |
 | 1 | Inicialización técnica | Completada |
-| 2 | Base de datos y seguridad | Completada (job `integration` pendiente de su primera ejecución en GitHub) |
+| 2 | Base de datos y seguridad | Completada |
 | 3 | Autenticación | Pendiente |
 | 4 | Categorías | Pendiente |
 | 5 | Suscripciones | Pendiente |
@@ -72,7 +72,7 @@ Criterios de aceptación:
 - [x] Seed reproducible con dos usuarios ficticios (D13).
 - [x] Tests de integración y de restricciones (TESTING_GUIDELINES §3) pasan con `npm run test:integration` contra el Supabase local; `npm run test:db` pasa.
 - [x] La guardia impide ejecutar pruebas contra producción y exige un destino identificado como de pruebas.
-- [x] CI con el job `integration` obligatorio (no omitible) sobre Supabase local, sin claves en los logs. _Validado localmente (YAML y simulación de pasos); primera ejecución en GitHub pendiente del push autorizado._
+- [x] CI con el job `integration` obligatorio (no omitible) sobre Supabase local, sin claves en los logs. _CI verificada en GitHub: run 46868231879 (PR #4) con `integration` en verde: 34 pgTAP y 133 tests de integración._
 - [x] No se usa `service_role` en ninguna parte.
 
 ## Etapa 3 — Autenticación
