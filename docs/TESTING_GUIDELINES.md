@@ -8,17 +8,20 @@ Documento mantenido por el agente **Testing**. **Develop debe cumplirlo**: una e
 |---|---|---|---|
 | Estático | ESLint, `tsc --noEmit`, Prettier (`npm run format:check`) | — | Errores de tipos, estilo y formato |
 | Unitario | Vitest (`npm run test`; cobertura con `npm run test:coverage`) | `tests/unit/` | `src/lib/domain/*`, esquemas Zod, utilidades |
-| Integración | Vitest (`npm run test:integration`) | `tests/integration/` | RLS y restricciones de BD contra el entorno Supabase de pruebas aislado (ver §1.1) |
+| Integración | Vitest (`npm run test:integration`) | `tests/integration/` | RLS y restricciones de BD contra el Supabase local de pruebas (ver §1.1), con clientes de usuarios reales |
+| Base de datos | pgTAP (`npm run test:db` = `supabase test db`) | `supabase/tests/database/` | Catálogo (RLS, políticas, privilegios, índices) y comprobaciones que requieren privilegios (borrado en cascada de una cuenta), como `postgres` local en una transacción deshecha |
 | E2E | Playwright | `tests/e2e/` | Flujos de usuario en navegador |
 | Build | `next build` | — | Que la app compila para producción |
 
 ### 1.1 Entorno de pruebas con base de datos
 
-- Es **obligatorio** un entorno Supabase independiente y aislado para cualquier prueba que interactúe con la BD: Supabase local (CLI) o un proyecto remoto exclusivo para pruebas (ambos compatibles con los planes gratuitos). **Prohibido ejecutar pruebas automatizadas contra la BD de producción.**
-- Desarrollo usa `.env.local` (plantilla `.env.example`); las pruebas usan `.env.test.local` (plantilla `.env.test.example`). `npm run test:integration` y `npm run test:e2e` cargan explícitamente `.env.test.local` y nunca `.env.local`; en CI las variables llegan de GitHub Secrets.
-- La guardia `assertSupabaseTestEnv` (`tests/helpers/test-env.ts`) aborta si faltan variables, si `SUPABASE_ENV` no es `test`, si la URL no es válida, si `SUPABASE_PRODUCTION_PROJECT_REF` no es interpretable (ref o URL `https://<ref>.supabase.co`) o si la URL coincide con ella. En CI esa variable es **obligatoria** cuando existen los secretos de Supabase (el job `check-secrets` falla si falta). Detalle en `ARCHITECTURE.md` §7 y §8.
+- Es **obligatorio** un entorno Supabase independiente y aislado para cualquier prueba que interactúe con la BD. Desde la etapa 2 es **Supabase local (CLI + Docker)**, en local y en CI (`npx supabase start`; `npx supabase db reset` para partir de cero). Un proyecto remoto exclusivo de pruebas solo se admite declarado en `SUPABASE_TEST_PROJECT_REF`. **Prohibido ejecutar pruebas automatizadas contra la BD de producción.**
+- Desarrollo usa `.env.local` (plantilla `.env.example`); las pruebas usan `.env.test.local` (plantilla `.env.test.example`, con `API_URL` y `PUBLISHABLE_KEY` de `npx supabase status -o env`). `npm run test:integration` y `npm run test:e2e` cargan explícitamente `.env.test.local` y nunca `.env.local`; en CI el workflow genera `.env.test.local` desde el Supabase local del runner, sin imprimir claves.
+- La guardia `resolveSupabaseTestEnv` (`tests/helpers/test-env.ts`) combina `assertSupabaseTestEnv` (aborta si faltan variables, si `SUPABASE_ENV` no es `test`, si la URL no es válida, si `SUPABASE_PRODUCTION_PROJECT_REF` no es interpretable —ref o URL `https://<ref>.supabase.co`— o si la URL coincide con ella) y `assertAllowedSupabaseTestTarget` (solo acepta Supabase local o un proyecto remoto cuya ref esté en `SUPABASE_TEST_PROJECT_REF`). Detalle en `ARCHITECTURE.md` §7 y §8.
+- Nunca se usa `service_role` ni la `SECRET_KEY` local: ni en tests, ni en scripts, ni en CI. Las aserciones de seguridad se hacen con clientes de usuarios reales (clave publicable + `signUp`/`signInWithPassword`) y un cliente anónimo; lo que requiere privilegios (p. ej. borrar una cuenta de `auth.users`) se verifica con pgTAP como `postgres` local.
 - El servidor que arranca Playwright usa `NODE_ENV=test`, por lo que Next.js no carga `.env.local` (`tests/unit/playwright-config.test.ts` verifica que el `webServer` usa `NODE_ENV=test`, y `tests/unit/next-env-loading.test.ts` fija el comportamiento de `@next/env`, declarada en `devDependencies` con la misma versión que `next`, que con ese valor no carga `.env.local`).
 - Sin `.env.test.local` (ni variables en el entorno), `npm run test:integration` falla con un mensaje claro; nunca devuelve un éxito simulado.
+- **Limpieza de las cuentas de prueba**: los tests crean sus usuarios con el patrón de email exclusivo de la suite `shub-it-<etiqueta>+<marca>@example.test` (`buildTestUserEmail`). Como borrar una cuenta de `auth.users` exige privilegios que los tests no tienen (ni `service_role` ni funciones `SECURITY DEFINER`), el `globalSetup` de `vitest.integration.config.mts` (`tests/integration/global-setup.ts`) las borra **al inicio** (huérfanas de ejecuciones interrumpidas) **y al final**, solo si la guardia identifica el destino como **Supabase local**; con cualquier otro destino no borra nada y lo indica en la salida. Usa `supabase db query` de la CLI (devDependency), que se conecta como `postgres` al stack local del proyecto: no hay cadenas de conexión ni claves en el repositorio ni en variables. Solo borra emails con ese prefijo y el dominio `@example.test`, nunca las cuentas del seed (`ana@`, `bruno@`) ni otras; el borrado arrastra en cascada cualquier dato residual (D3). Es el mismo criterio que pgTAP (privilegios de `postgres` solo en local) y nunca se usa para aserciones. Tras cada ejecución, `auth.users` y `public` vuelven al estado del seed (2 cuentas; 8/13/13). `npx supabase db reset` también elimina cualquier cuenta residual.
 
 ## 2. Comprobaciones obligatorias por etapa
 
@@ -26,7 +29,7 @@ Documento mantenido por el agente **Testing**. **Develop debe cumplirlo**: una e
 |---|---|---|---|---|---|---|---|---|---|
 | 0 | ✔ | — | — | — | — | — | — | — | Revisión documental (ver §6) |
 | 1 | ✔ | ✔ | ✔ | ✔ | ✔ (smoke) | — | ✔ | ✔ (smoke) | CI configurada |
-| 2 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | — | Revisión de migraciones y políticas |
+| 2 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (smoke, sin regresiones) | Revisión de migraciones y políticas; `npx supabase db reset` desde cero; `npx supabase db lint`; `npm run test:db`; tipos al día (`npm run db:types` + `git diff --exit-code src/types/database.ts`) |
 | 3–4, 6 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (flujos de la etapa) | — |
 | 5, 7 | ✔ | ✔ | ✔ | ✔ | ✔ + cobertura | ✔ | ✔ | ✔ (flujos de la etapa) | — |
 | 8 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (responsive y tema) | Revisión de accesibilidad |
@@ -34,7 +37,7 @@ Documento mantenido por el agente **Testing**. **Develop debe cumplirlo**: una e
 | 10 | ✔ | — | — | — | — | — | ✔ (Vercel) | ✔ (smoke contra producción) | URL pública accesible |
 | 11 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | Documentación de entrega |
 
-Correspondencia con comandos: Git = verificaciones de §2.1; format = `npm run format:check` (Prettier; existe desde la etapa 1 junto a `npm run format`); unit = `npm run test`; cobertura = `npm run test:coverage` (umbral 90 % de líneas en `src/lib/domain/`); integración RLS = `npm run test:integration`; E2E = `npm run test:e2e`.
+Correspondencia con comandos: Git = verificaciones de §2.1; format = `npm run format:check` (Prettier; existe desde la etapa 1 junto a `npm run format`); unit = `npm run test`; cobertura = `npm run test:coverage` (umbral 90 % de líneas en `src/lib/domain/`); integración RLS = `npm run test:integration` (desde la etapa 2, junto con `npm run test:db`); E2E = `npm run test:e2e`.
 
 Si una comprobación obligatoria no puede ejecutarse (p. ej. faltan credenciales del proyecto de pruebas), el resultado es `NO EJECUTADO` y el veredicto es `FAIL`, salvo que el brief del Orchestrator la excluya expresamente indicando el motivo.
 
@@ -50,7 +53,7 @@ Estrategia de ramas en `CLAUDE.md` («Estrategia de ramas»). Testing revisa la 
 | Diff respecto a develop | `git diff develop...HEAD --stat` y `git diff --stat` | Ningún archivo fuera del alcance del brief |
 | Sin secretos rastreados | `git ls-files \| grep -E '(^\|/)\.env'` | Solo `.env.example` y `.env.test.example` (plantillas sin valores reales); ningún `.env.local`, `.env.test.local` ni otro `.env*` |
 | Sin secretos en el diff | Revisión de `git diff` y `git diff develop...HEAD` | Sin claves, tokens, `service_role` ni URLs privadas |
-| Sin cambios en `main` | `git log --oneline develop..main` | Salida vacía: `main` no tiene commits que no estén en `develop` (nada se ha commiteado ni integrado en `main` durante la tarea) |
+| Sin cambios en `main` | `git rev-parse main` y `git diff develop main --stat` | `git rev-parse main` coincide con el commit de `main` indicado en el brief (nada se ha commiteado ni integrado en `main` durante la tarea) y `git diff develop main` está vacío o solo contiene lo que el brief indique. (`git log develop..main` no sirve: tras un merge autorizado `--no-ff` a `main` siempre muestra ese commit de merge aunque `main` no haya cambiado) |
 
 Cualquier incumplimiento es un hallazgo `bloqueante`. Testing no crea ni cambia de rama, no commitea, no hace merge, rebase ni push.
 
@@ -73,16 +76,33 @@ Una rama solo se integra en `develop` (por el Orchestrator, con `git merge --no-
 
 ### Unitarias (esquemas Zod)
 - Categoría: nombre vacío, solo espacios, 51 caracteres, color inválido, color hex válido pero fuera de la paleta (RF-02.6).
-- Suscripción: importe 0, negativo, 3 decimales, > 99.999,99; periodicidad/estado inválidos; nombre > 100; notas > 500; fecha inválida.
-- Pago: fecha futura, importe ≤ 0.
+- Suscripción: importe 0, negativo, 3 decimales, > 99.999,99; periodicidad/estado inválidos; nombre > 100; descripción > 500; sitio web no http/https o > 2048; fecha inválida.
+- Pago: fecha futura, importe ≤ 0, nota > 500.
 - Mensajes de error en español.
 
-### Integración (RLS) — entorno Supabase de pruebas aislado (§1.1), dos usuarios (`npm run test:integration`)
-- Usuario B no puede leer, actualizar ni borrar categorías, suscripciones ni pagos de A.
-- Usuario B no puede insertar filas con `user_id` de A.
-- Usuario B no puede asociar una suscripción a una categoría de A ni un pago a una suscripción de A.
-- Sin sesión (anon) no se lee nada.
-- Restricciones de BD: importe ≤ 0 rechazado, nombre de categoría duplicado (mayúsculas distintas) rechazado, `status`/`cancelled_at` incoherentes rechazados, borrar categoría → `category_id` null, borrar suscripción → pagos borrados.
+### Integración (RLS y restricciones) — Supabase local de pruebas (§1.1), dos usuarios autenticados + cliente anónimo (`npm run test:integration`)
+Reglas: clientes con los permisos reales (clave publicable, sin clientes administrativos ni mocks de la BD); tras cada operación se relee el estado con el cliente propietario (no basta con el código de error ni con `data` vacío); usuarios con email único por ejecución; tests independientes del orden y del seed; limpieza de los datos creados con los propios clientes (pagos → suscripciones → categorías) y de las cuentas de prueba con el `globalSetup` de la suite (solo en Supabase local, §1.1); los usuarios se crean siempre con `createTestUser` para que su email siga el patrón de la suite.
+
+Integridad:
+- Categorías: creación válida (`user_id` desde la sesión); duplicado del mismo usuario (mayúsculas distintas) rechazado; mismo nombre en usuarios diferentes permitido; color inválido rechazado; nombre vacío, solo espacios o de 51 caracteres rechazado.
+- Suscripciones: creación válida (valores por defecto EUR y `active`); importe 0, negativo y > 99.999,99 rechazados; moneda distinta de EUR rechazada; estado y periodicidad inexistentes rechazados (incluido `annual`); nombre, descripción y sitio web fuera de límites rechazados; `status`/`cancelled_at` incoherentes rechazados (RN-09); `billing_anchor_day`/`next_billing_date` incoherentes rechazados y casos de fin de mes y bisiesto aceptados (D5); categoría inexistente rechazada.
+- Categoría en uso: eliminarla se rechaza y la categoría y la suscripción siguen intactas; tras pasar la suscripción a "Sin categoría" sí se puede eliminar (D2).
+- Pagos: creación válida; pago duplicado de la misma renovación rechazado; importe ≤ 0 rechazado; suscripción inexistente rechazada; el importe histórico se conserva al cambiar el precio de la suscripción.
+- Eliminación de suscripciones: con pagos se rechaza y se conservan suscripción y pagos; tras eliminar sus pagos, o sin pagos, sí se puede (D3).
+- `updated_at`: cambia en cada modificación de categorías y suscripciones, `created_at` no cambia y se ignora el valor enviado por el cliente.
+
+Seguridad (RN-12, D9):
+- Cada usuario accede a sus propios registros (leer, modificar, eliminar).
+- B no puede consultar (por id ni por `user_id`), modificar ni eliminar categorías, suscripciones ni pagos de A; el estado de A no cambia.
+- B no puede crear registros con el `user_id` de A.
+- Nadie puede transferir la propiedad de un registro (`update` de `user_id`).
+- B no puede asociar una suscripción (nueva o existente) a una categoría de A.
+- B no puede leer los pagos de una suscripción de A ni registrar o mover pagos a ella.
+- Sin sesión (anon) no se puede leer, crear, modificar ni eliminar nada (`42501`).
+
+### Base de datos (pgTAP) — `npm run test:db`
+- RLS y FORCE RLS en las 3 tablas; una política por operación, solo para `authenticated`, con `using`/`with check`; sin privilegios para `anon`, `service_role` ni `PUBLIC`; sin `SECURITY DEFINER`; `set_updated_at` con `search_path` fijado; índices y enums del modelo.
+- Borrar una cuenta de `auth.users` con categorías, suscripciones y pagos funciona en cascada; borrar una categoría usada o una suscripción con pagos falla (`23503`).
 
 ### E2E (Playwright) — flujos críticos
 - Registro → dashboard vacío; logout; login; acceso a ruta protegida sin sesión redirige a `/login`.
@@ -108,7 +128,8 @@ Cada E2E crea su propio usuario con email único (`e2e+<timestamp>@example.test`
 9. Sin secretos en el código; variables nuevas en `.env.example` (desarrollo) o `.env.test.example` (pruebas), con valor vacío.
 10. Los tests no dependen del orden de ejecución, de la fecha real (usar reloj simulado) ni de datos preexistentes.
 11. Trabajar solo en la rama indicada en el brief (comprobarlo con `git branch --show-current`), nunca en `main` ni `develop`; no crear ni cambiar ramas, no commitear, no hacer merge, rebase, push ni force push; no versionar secretos ni `.env.local`.
-12. Las pruebas con BD solo se ejecutan contra el entorno de pruebas aislado (§1.1), cargando `.env.test.local` y pasando por la guardia `assertSupabaseTestEnv`; nunca contra producción ni con `.env.local`.
+12. Las pruebas con BD solo se ejecutan contra el entorno de pruebas aislado (§1.1), cargando `.env.test.local` y pasando por la guardia `resolveSupabaseTestEnv`; nunca contra producción ni con `.env.local`.
+13. Toda migración nueva va acompañada de `npx supabase db reset` sin errores, `npm run db:types` (tipos versionados al día) y, si cambia el modelo o la seguridad, de sus tests de integración y pgTAP.
 
 ## 5. Convenciones de tests
 

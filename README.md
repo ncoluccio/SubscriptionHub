@@ -2,7 +2,7 @@
 
 Aplicación web para gestionar suscripciones personales y gastos recurrentes: gasto mensual y anual, próximas renovaciones, categorías e historial de pagos. En español y en EUR.
 
-> Estado: **Etapa 1 — inicialización técnica**. Proyecto Next.js con herramientas, pruebas y CI configuradas; aún sin funcionalidades de negocio (página inicial provisional). Ver [docs/ROADMAP.md](docs/ROADMAP.md).
+> Estado: **Etapa 2 — base de datos y seguridad**. Supabase local con migraciones, RLS, tipos generados, seed y tests de integración en CI; aún sin pantallas de negocio (página inicial provisional). Ver [docs/ROADMAP.md](docs/ROADMAP.md).
 
 - URL de producción: _pendiente (etapa 10)_
 
@@ -58,13 +58,17 @@ Los subagentes no crean ramas ni hacen commits ni merges: lo gestiona el Orchest
 
 ## Puesta en marcha local
 
-Requisitos: Node.js 24 o superior y npm.
+Requisitos: Node.js 24 o superior, npm y Docker (Docker Desktop en Windows/macOS) para el Supabase local.
 
 ```bash
-npm install                      # o npm ci con el lockfile
-cp .env.example .env.local       # DESARROLLO: completar con el proyecto Supabase de desarrollo (nunca producción)
+npm install                      # o npm ci con el lockfile (incluye la CLI de Supabase)
+npx supabase start               # Supabase local: Postgres, Auth, API y Studio (aplica migraciones y seed)
+npx supabase status -o env       # muestra API_URL y PUBLISHABLE_KEY del Supabase local
+cp .env.example .env.local       # DESARROLLO: NEXT_PUBLIC_SUPABASE_URL=API_URL y NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY
 npm run dev                      # http://localhost:3000
 ```
+
+Studio local: http://127.0.0.1:54323. Para parar el entorno: `npx supabase stop`.
 
 Build y arranque de producción en local:
 
@@ -72,6 +76,20 @@ Build y arranque de producción en local:
 npm run build
 npm run start                    # http://localhost:3000
 ```
+
+### Base de datos (Supabase local)
+
+- Esquema en `supabase/migrations/` (SQL versionado). Modelo, restricciones, índices, RLS y decisiones en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §3 y §9.
+- `npx supabase db reset` recrea la base de datos local desde cero: aplica todas las migraciones y el seed.
+- Nueva migración: `npx supabase migration new <nombre>` → escribir el SQL → `npx supabase db reset` → `npm run db:types` (regenera `src/types/database.ts`) → versionar la migración y los tipos. La CI falla si los tipos no están al día.
+- Seed (`supabase/seed.sql`, **solo desarrollo y pruebas locales**, nunca en producción): dos usuarios ficticios con categorías, suscripciones de todas las periodicidades y estados, casos de fin de mes e historial de pagos.
+
+| Usuario ficticio | Contraseña |
+|---|---|
+| `ana@example.test` | `subscriptionhub-demo` |
+| `bruno@example.test` | `subscriptionhub-demo` |
+
+En local la confirmación de email está desactivada (`supabase/config.jsonc`).
 
 ## Scripts
 
@@ -84,12 +102,14 @@ npm run start                    # http://localhost:3000
 | `npm run format` / `npm run format:check` | Prettier: formatea / comprueba el formato |
 | `npm run test` | Tests unitarios (Vitest, `tests/unit/`); sin red ni credenciales |
 | `npm run test:coverage` | Unitarios con cobertura; umbral 90 % de líneas en `src/lib/domain/` |
-| `npm run test:integration` | Tests de integración (RLS) contra el entorno Supabase de **pruebas**; requiere `.env.test.local` |
+| `npm run test:integration` | Tests de integración (integridad y RLS) contra el Supabase **local** de pruebas; requiere `.env.test.local` |
+| `npm run test:db` | Tests de esquema con pgTAP (`supabase test db`) contra el Supabase local |
+| `npm run db:types` | Regenera `src/types/database.ts` desde el esquema del Supabase local |
 | `npm run test:e2e` | E2E con Playwright (Chromium); compila y arranca la app |
 
 La primera vez, instala el navegador de Playwright: `npx playwright install chromium`.
 
-CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) ejecuta lint, typecheck, format:check, test, test:coverage y build en cada push a `develop`/`main` y en cada pull request hacia ellas; además, el job E2E y, si existen los secretos del entorno de pruebas, el job de integración (detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §8).
+CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) en cada push a `develop`/`main` y en cada pull request hacia ellas, con tres jobs obligatorios: `quality` (lint, typecheck, format:check, test, test:coverage, build), `integration` (Supabase local en el runner: migraciones y seed desde cero, linter de BD, pgTAP, tipos al día y `test:integration`) y `e2e`. No usa secretos (detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §8).
 
 ## Pruebas y entornos
 
@@ -97,24 +117,32 @@ Desarrollo, pruebas y producción están separados:
 
 | Entorno | Configuración | Supabase |
 |---|---|---|
-| Desarrollo | `.env.local` (copia de `.env.example`) | Proyecto de desarrollo |
-| Pruebas automatizadas | `.env.test.local` (copia de `.env.test.example`); en CI, GitHub Secrets | Entorno **aislado de pruebas**: Supabase local (CLI) o proyecto remoto exclusivo para pruebas |
-| Producción | Variables de entorno de Vercel | Proyecto de producción |
+| Desarrollo | `.env.local` (copia de `.env.example`) | Supabase local (o un proyecto de desarrollo; nunca producción) |
+| Pruebas automatizadas | `.env.test.local` (copia de `.env.test.example`); en CI lo genera el workflow | **Supabase local** (CLI + Docker), aislado |
+| Producción | Variables de entorno de Vercel | Proyecto de producción (solo migraciones, nunca el seed) |
 
-- Es **obligatorio** un entorno Supabase independiente y aislado para cualquier prueba que use la base de datos. **Prohibido ejecutar pruebas automatizadas contra producción.** Ambas opciones (CLI local o un segundo proyecto remoto) son compatibles con el plan gratuito.
-- `npm run test:integration` y `npm run test:e2e` cargan explícitamente `.env.test.local` y **nunca** `.env.local`; no hace falta tocar `.env.local` para ejecutar las pruebas. El servidor de la app que arranca Playwright se ejecuta con `NODE_ENV=test`, con lo que Next.js tampoco carga `.env.local`.
-- Una guardia (`tests/helpers/test-env.ts`) aborta las pruebas con BD si faltan variables, si no está la marca `SUPABASE_ENV=test`, si la URL no es válida o si coincide con la referencia de producción declarada en `SUPABASE_PRODUCTION_PROJECT_REF` (se acepta la ref o la URL `https://<ref>.supabase.co`; un valor no interpretable también aborta). Declararla es recomendable en local y **obligatorio en CI**: si existen los secretos de Supabase y falta la variable de repositorio `SUPABASE_PRODUCTION_PROJECT_REF`, el workflow falla.
-- Sin `.env.test.local`, `npm run test:integration` falla con un mensaje que explica qué configurar (nunca da un éxito simulado). Los tests de integración reales llegan en la etapa 2.
+- Es **obligatorio** un entorno Supabase independiente y aislado para cualquier prueba que use la base de datos: el Supabase local. **Prohibido ejecutar pruebas automatizadas contra producción.**
+- `npm run test:integration` y `npm run test:e2e` cargan explícitamente `.env.test.local` y **nunca** `.env.local`. El servidor de la app que arranca Playwright se ejecuta con `NODE_ENV=test`, con lo que Next.js tampoco carga `.env.local`.
+- Una guardia (`tests/helpers/test-env.ts`) aborta las pruebas con BD si faltan variables, si no está la marca `SUPABASE_ENV=test`, si la URL no es válida, si coincide con la referencia de producción declarada en `SUPABASE_PRODUCTION_PROJECT_REF` o si el destino no está identificado como de pruebas: solo se acepta el Supabase local o un proyecto remoto cuya ref figure en `SUPABASE_TEST_PROJECT_REF`.
+- Sin `.env.test.local`, `npm run test:integration` falla con un mensaje que explica qué configurar (nunca da un éxito simulado).
+- Las pruebas solo usan la clave publicable: crean sus propios usuarios (`signUp`) con email único y no dependen del seed. Nunca `service_role`.
+- Limpieza: cada test borra sus datos con su propio cliente, y `npm run test:integration` borra al inicio y al final las cuentas de prueba de la suite (emails `shub-it-…@example.test`) con `supabase db query` de la CLI, **solo** contra el Supabase local; nunca toca las cuentas del seed ni otras. Con un destino no local no borra nada y lo indica. `npx supabase db reset` también elimina cualquier cuenta residual.
 
 Configuración de las pruebas con BD:
 
 ```bash
-cp .env.test.example .env.test.local   # completar con el entorno de PRUEBAS (local o remoto exclusivo)
+npx supabase start                     # si no está arrancado
+npx supabase db reset                  # opcional: partir de una BD limpia (migraciones + seed)
+cp .env.test.example .env.test.local   # SUPABASE_ENV=test, NEXT_PUBLIC_SUPABASE_URL=API_URL (http://127.0.0.1:54321)
+                                       # y NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY de `npx supabase status -o env`
 npm run test:integration
+npm run test:db
 ```
 
-`npm run test`, `npm run test:coverage` y los E2E de la etapa 1 (página inicial) no necesitan Supabase.
+Las claves del Supabase local son de demostración, pero no se versionan: cada uno las obtiene con `npx supabase status -o env` (copia solo `API_URL` y `PUBLISHABLE_KEY`; nunca `SECRET_KEY` ni `SERVICE_ROLE_KEY`).
+
+`npm run test`, `npm run test:coverage` y los E2E actuales (página inicial) no necesitan Supabase.
 
 ## Seguridad
 
-Los secretos no se versionan: `.env*` está ignorado salvo las plantillas `.env.example` y `.env.test.example` (sin valores reales); `.env.local` y `.env.test.local` nunca se suben. La aplicación solo usa la clave publicable de Supabase, protegida por Row Level Security; no se usa `service_role`.
+Los secretos no se versionan: `.env*` está ignorado salvo las plantillas `.env.example` y `.env.test.example` (sin valores reales); `.env.local` y `.env.test.local` nunca se suben. La aplicación solo usa la clave publicable de Supabase, protegida por Row Level Security (políticas por operación en las tres tablas, `anon` sin privilegios); no se usa `service_role` en la aplicación, los tests, el seed ni la CI.

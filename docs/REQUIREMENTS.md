@@ -21,21 +21,21 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 - RF-02.1 Listar las categorías propias.
 - RF-02.2 Crear categoría con nombre (1–50 caracteres) y color elegido de la paleta predefinida (RF-02.6).
 - RF-02.3 Editar nombre y color.
-- RF-02.4 Eliminar categoría con confirmación; sus suscripciones quedan como "Sin categoría".
+- RF-02.4 Eliminar categoría con confirmación. Una categoría utilizada por alguna suscripción **no se puede eliminar** (RN-11): se muestra un mensaje claro y el usuario debe reasignar antes esas suscripciones (a otra categoría o a "Sin categoría"). _(Etapa 2, decisión D2: sustituye a "sus suscripciones quedan como Sin categoría".)_
 - RF-02.5 El nombre es único por usuario sin distinguir mayúsculas/minúsculas.
 - RF-02.6 Paleta predefinida de colores (hex en minúsculas): rojo `#ef4444`, naranja `#f97316`, amarillo `#eab308`, verde `#22c55e`, turquesa `#14b8a6`, azul `#3b82f6`, violeta `#8b5cf6`, rosa `#ec4899`. Cualquier otro valor se rechaza. "Sin categoría" se muestra en gris `#94a3b8`, que no es seleccionable.
 
 ### RF-03 Suscripciones
 - RF-03.1 Listar suscripciones propias con nombre, categoría, importe, periodicidad, estado y próxima renovación. La próxima renovación solo se muestra para suscripciones `active`; para `paused` y `cancelled` se muestra "—" (también en el detalle).
-- RF-03.2 Crear suscripción: nombre (1–100), importe (> 0 y ≤ 99.999,99 €, máx. 2 decimales), periodicidad, fecha de inicio, categoría opcional, estado (por defecto activa), notas opcionales (≤ 500).
+- RF-03.2 Crear suscripción: nombre (1–100), importe (> 0 y ≤ 99.999,99 €, máx. 2 decimales), periodicidad, fecha de inicio, categoría opcional, estado (por defecto activa), descripción opcional (≤ 500) y sitio web opcional (URL `http`/`https`, ≤ 2048). La aplicación calcula y guarda el día ancla y la próxima renovación (RN-05). _(Etapa 2, D6: "descripción" sustituye a "notas".)_
 - RF-03.3 Editar cualquier campo.
 - RF-03.4 Cambiar estado: activa, pausada, cancelada.
-- RF-03.5 Eliminar con confirmación (se eliminan también sus pagos).
+- RF-03.5 Eliminar con confirmación. Una suscripción con pagos registrados **no se puede eliminar** (RN-11): el usuario puede cancelarla o eliminar antes sus pagos explícitamente. _(Etapa 2, D3: sustituye a "se eliminan también sus pagos".)_
 - RF-03.6 Ver detalle de una suscripción con su historial de pagos.
-- RF-03.7 Periodicidades: mensual, trimestral, semestral, anual.
+- RF-03.7 Periodicidades: mensual, trimestral, semestral, anual (valores en BD: `monthly`, `quarterly`, `semiannual`, `yearly`; etapa 2, D1).
 
 ### RF-04 Pagos
-- RF-04.1 Registrar manualmente un pago de una suscripción: fecha (no futura), importe (por defecto el de la suscripción, editable, > 0), nota opcional.
+- RF-04.1 Registrar manualmente un pago de una suscripción: fecha de pago (no futura), renovación a la que corresponde (`billing_period`; un solo pago por renovación), importe (por defecto el de la suscripción, editable, > 0 y ≤ 99.999,99; se guarda como importe histórico y no cambia si después cambia el precio de la suscripción), nota opcional (≤ 500).
 - RF-04.2 Ver el historial de pagos de una suscripción, ordenado por fecha descendente.
 - RF-04.3 Ver el historial global de pagos con filtro por suscripción y por rango de fechas.
 - RF-04.4 Eliminar un pago con confirmación.
@@ -70,15 +70,15 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 | RN-02 | Los totales del dashboard incluyen **solo** suscripciones `active`. `paused` y `cancelled` no suman. |
 | RN-03 | Gasto anual estimado = suma de los costes anuales (RN-01). Gasto mensual estimado = gasto anual estimado / 12. El gasto mensual por categoría se calcula igual, con la suma de costes anuales de cada categoría / 12. Como cada valor mensual se redondea por separado (RN-04), la suma de los mensuales por categoría mostrados puede diferir del gasto mensual total en hasta 1 céntimo por categoría; el total es la referencia (p. ej. dos categorías con 10,00 € trimestral cada una: 3,33 € + 3,33 € = 6,66 € frente a un total de 6,67 €). |
 | RN-04 | Los importes se convierten a céntimos enteros y se agregan siempre como costes anuales (enteros, sin pérdida). La única división (/ 12, para valores mensuales) se hace al final, sobre el total ya sumado, y se redondea half-up al céntimo solo al mostrar. Ejemplo: 10,00 € trimestral → 4.000 céntimos/año → 40,00 €/año y 3,33 €/mes (333,33… redondeado); tres suscripciones de 10,00 € trimestral → 12.000 céntimos/año → 120,00 €/año y 10,00 €/mes. |
-| RN-05 | Próxima renovación = primera fecha `fecha_inicio + n × periodo` (n ≥ 0) que sea ≥ hoy. Se calcula, no se almacena. |
-| RN-06 | Si el día de inicio no existe en el mes destino (p. ej. 31), se usa el último día del mes. Se calcula siempre desde la fecha de inicio para no acumular desfase (inicio mensual 31 ene 2028 → 29 feb 2028 → 31 mar 2028 → 30 abr 2028). |
-| RN-07 | Las suscripciones `paused` o `cancelled` no tienen próxima renovación: no aparecen en "próximas renovaciones" y en listado y detalle se muestra "—". |
+| RN-05 | Próxima renovación = primera fecha `fecha_inicio + n × periodo` (n ≥ 0) que sea ≥ hoy, con el día ajustado según RN-06. Se **almacena** (`next_billing_date`) junto con el día ancla (`billing_anchor_day` = día de la fecha de inicio): la aplicación la fija al crear o editar la suscripción y la avanza tras una renovación, siempre calculando desde el ancla. Al mostrarla, si la almacenada es anterior a hoy, se avanza con RN-06 desde el ancla (lógica de dominio, etapa 5). La BD garantiza su coherencia con el ancla y la periodicidad (ARCHITECTURE §3, D5). _(Etapa 2: sustituye a "se calcula, no se almacena".)_ |
+| RN-06 | Si el día de inicio (ancla) no existe en el mes destino (p. ej. 31), se usa el último día del mes. Se calcula siempre desde la fecha de inicio / el día ancla para no acumular desfase (inicio mensual 31 ene 2028 → 29 feb 2028 → 31 mar 2028 → 30 abr 2028). |
+| RN-07 | Las suscripciones `paused` o `cancelled` no tienen próxima renovación: no aparecen en "próximas renovaciones" y en listado y detalle se muestra "—" (aunque la columna `next_billing_date` conserve un valor). Al reactivarlas se recalcula desde el ancla. |
 | RN-08 | "Hoy" se evalúa en la zona horaria `Europe/Madrid`. |
 | RN-09 | Al cancelar, se guarda `cancelled_at`; al reactivar, se limpia. |
 | RN-10 | Un pago no puede tener fecha futura ni importe ≤ 0. Se pueden registrar pagos de suscripciones en cualquier estado (histórico). |
-| RN-11 | Eliminar una categoría deja `category_id = null` en sus suscripciones. Eliminar una suscripción elimina sus pagos. |
+| RN-11 | Una categoría utilizada por alguna suscripción no se puede eliminar; "Sin categoría" es `category_id = null`. Una suscripción con pagos no se puede eliminar (el historial no se pierde por accidente): se cancela o se eliminan antes sus pagos. Eliminar la cuenta del usuario elimina todos sus datos. Lo garantiza la BD (ARCHITECTURE §3, D2/D3). _(Etapa 2: sustituye a "deja `category_id = null`" y "elimina sus pagos".)_ |
 | RN-12 | Un usuario solo puede ver y modificar sus propios datos (categorías, suscripciones, pagos). Una suscripción solo puede asociarse a categorías propias y un pago solo a suscripciones propias. |
-| RN-13 | Moneda única: EUR. |
+| RN-13 | Moneda única: EUR (`currency = 'EUR'` en BD). Importes en BD `numeric(10,2)`; en el dominio, céntimos enteros (RN-04). |
 
 ## 4. Requisitos no funcionales
 
@@ -89,7 +89,7 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 | RNF-03 | Accesibilidad: controles con label, navegación por teclado, contraste AA en ambos temas. |
 | RNF-04 | Rendimiento razonable: páginas principales renderizadas en servidor; sin peticiones N+1 evidentes. |
 | RNF-05 | Calidad: lint y typecheck sin errores; tests unitarios de dominio con cobertura ≥ 90 % de líneas en `src/lib/domain/` (medida con `npm run test:coverage`); E2E de flujos críticos. |
-| RNF-06 | CI en GitHub Actions: lint, typecheck, format:check, tests unitarios, cobertura (`test:coverage`), build y E2E smoke sin base de datos en cada push/PR; los tests de integración y los E2E que usan base de datos solo se ejecutan si existen los secretos del entorno Supabase de pruebas (nunca contra producción). |
+| RNF-06 | CI en GitHub Actions en cada push/PR: lint, typecheck, format:check, tests unitarios, cobertura (`test:coverage`), build, E2E y, de forma **obligatoria**, integración (migraciones, pgTAP, tipos al día y `test:integration`) contra un Supabase local efímero en el runner (nunca contra producción). _(Etapa 2: antes la integración dependía de secretos de un proyecto remoto.)_ |
 | RNF-07 | Despliegue gratuito en Vercel con URL pública; base de datos en Supabase (plan gratuito). |
 | RNF-08 | Código y archivos de agentes publicados en GitHub. |
 | RNF-09 | Mantenibilidad: estructura modular por funcionalidad, lógica de negocio pura y testeable. |
