@@ -21,6 +21,7 @@ dist/
 # Tests
 coverage/
 playwright-report/
+playwright-report-dev/
 test-results/
 blob-report/
 test-logs/

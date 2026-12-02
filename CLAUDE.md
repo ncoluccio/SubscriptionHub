@@ -98,7 +98,8 @@ npm run test:db           # pgTAP: esquema, RLS y borrados contra el Supabase lo
 npm run db:types          # regenera src/types/database.ts desde el Supabase local (etapa 2)
 npx supabase start        # arranca el Supabase local (Docker); npx supabase stop para pararlo
 npx supabase db reset     # recrea la BD local: migraciones + seed
-npm run test:e2e          # Playwright
+npm run test:e2e          # Playwright (contra el build de producción)
+npm run test:dev          # Playwright contra next dev: falla si Next muestra errores o avisos de validación (p. ej. «Instant»)
 npm run build             # build de producción
 ```
 

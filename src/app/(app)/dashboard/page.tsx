@@ -9,6 +9,15 @@ import { requireUser } from "@/features/auth/session";
 
 export const metadata: Metadata = { title: "Dashboard · SubscriptionHub" };
 
+/**
+ * Ruta bloqueante, como el layout `(app)`: la página verifica la identidad en el servidor
+ * (`requireUser`) antes de renderizar nada privado, así que ni se prerenderiza ni es
+ * instantánea. El `instant = false` del layout solo cubre las navegaciones que entran en
+ * `(app)` desde fuera; las navegaciones entre páginas hermanas (barra lateral) se validan
+ * por separado y necesitan la declaración en cada página (issue #9, ARCHITECTURE §4.5).
+ */
+export const instant = false;
+
 const SUMMARY_CARDS = [
   { title: "Gasto mensual estimado", icon: Wallet },
   { title: "Gasto anual estimado", icon: PiggyBank },

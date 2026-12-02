@@ -5,6 +5,9 @@ import { requireUser } from "@/features/auth/session";
 
 export const metadata: Metadata = { title: "Suscripciones · SubscriptionHub" };
 
+/** Ruta bloqueante: verifica la sesión antes de renderizar (ver dashboard/page.tsx, issue #9). */
+export const instant = false;
+
 export default async function SubscriptionsPage() {
   // Verificación en el servidor también en la página (el layout y el proxy no son la única barrera).
   await requireUser("/subscriptions");

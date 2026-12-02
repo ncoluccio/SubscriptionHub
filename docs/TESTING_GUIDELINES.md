@@ -11,6 +11,7 @@ Documento mantenido por el agente **Testing**. **Develop debe cumplirlo**: una e
 | Integración | Vitest (`npm run test:integration`) | `tests/integration/` | RLS y restricciones de BD contra el Supabase local de pruebas (ver §1.1), con clientes de usuarios reales |
 | Base de datos | pgTAP (`npm run test:db` = `supabase test db`) | `supabase/tests/database/` | Catálogo (RLS, políticas, privilegios, índices) y comprobaciones que requieren privilegios (borrado en cascada de una cuenta), como `postgres` local en una transacción deshecha |
 | E2E | Playwright | `tests/e2e/` | Flujos de usuario en navegador |
+| Modo dev | Playwright (`npm run test:dev`, `playwright.dev.config.ts`) | `tests/dev/` | Que `next dev` no registre errores ni insights de Next.js (validación «Instant» de Cache Components, `blocking-prerender-dynamic`…) en ninguna ruta, con y sin sesión, en navegación directa y cliente (issue #9) |
 | Build | `next build` | — | Que la app compila para producción |
 
 ### 1.1 Entorno de pruebas con base de datos
@@ -39,7 +40,7 @@ Documento mantenido por el agente **Testing**. **Develop debe cumplirlo**: una e
 | 10 | ✔ | — | — | — | — | — | ✔ (Vercel) | ✔ (smoke contra producción) | URL pública accesible |
 | 11 | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | Documentación de entrega |
 
-Correspondencia con comandos: Git = verificaciones de §2.1; format = `npm run format:check` (Prettier; existe desde la etapa 1 junto a `npm run format`); unit = `npm run test`; cobertura = `npm run test:coverage` (umbral 90 % de líneas en `src/lib/domain/` y, desde la etapa 3, en los módulos puros de autenticación `src/features/auth/schemas.ts`, `routes.ts`, `errors.ts` y `src/lib/site-url.ts`); integración RLS = `npm run test:integration` (desde la etapa 2, junto con `npm run test:db`); E2E = `npm run test:e2e`.
+Correspondencia con comandos: Git = verificaciones de §2.1; format = `npm run format:check` (Prettier; existe desde la etapa 1 junto a `npm run format`); unit = `npm run test`; cobertura = `npm run test:coverage` (umbral 90 % de líneas en `src/lib/domain/` y, desde la etapa 3, en los módulos puros de autenticación `src/features/auth/schemas.ts`, `routes.ts`, `errors.ts` y `src/lib/site-url.ts`); integración RLS = `npm run test:integration` (desde la etapa 2, junto con `npm run test:db`); E2E = `npm run test:e2e`. Desde la corrección del issue #9 (etapa 3), toda etapa con E2E ejecuta también `npm run test:dev` (comprobación del modo dev, §3 «Modo dev») con los mismos requisitos (Supabase local con Mailpit); en CI corre en el job `e2e`.
 
 Si una comprobación obligatoria no puede ejecutarse (p. ej. faltan credenciales del proyecto de pruebas), el resultado es `NO EJECUTADO` y el veredicto es `FAIL`, salvo que el brief del Orchestrator la excluya expresamente indicando el motivo.
 
@@ -128,6 +129,14 @@ Integración (`tests/integration/auth.test.ts`, Supabase local con Mailpit, sin 
 
 E2E (`tests/e2e/auth-*.spec.ts`): login (pantalla, obligatorios, credenciales incorrectas, válidas → dashboard, mostrar/ocultar contraseña, teclado, sin envíos duplicados); registro (formulario, contraseñas distintas, registro válido, login rechazado antes de confirmar, confirmación con el enlace de Mailpit, enlace reutilizado); protección (anónimo → `/login`, `/` según sesión, `next` interno conservado, páginas privadas con sesión, `/login` y `/register` con sesión → `/dashboard`, `next` maliciosos rechazados, `Cache-Control` privado); sesión (persistencia al recargar, nada en `localStorage`, logout → `/login` sin cookie y sin contenido privado con "atrás", menú de usuario, cookies borradas o manipuladas → `/login`); recuperación (solicitud neutra, enlace inválido, cambio real con el enlace de Mailpit y de un solo uso); responsive a 375 px (login, registro y menú móvil accesible del dashboard).
 
+### Modo dev (`npm run test:dev`, issue #9)
+
+Los insights de Next.js en desarrollo (overlay «Error Type: Instant», `blocking-prerender-dynamic` y otros enlazados a `nextjs.org/docs/messages/`) no aparecen en el build de producción de los E2E. `tests/dev/dev-validation.spec.ts` arranca `next dev` (`playwright.dev.config.ts`: puerto 3100 o `DEV_CHECK_PORT`, `NODE_ENV=test` sin `.env.local`, directorio de compilación propio `.next/dev-check` para poder convivir con un `npm run dev` en marcha) y recorre:
+- Sin sesión: `/login`, `/register`, `/forgot-password`, `/reset-password`, `/` y las rutas privadas (redirección a `/login`), más una navegación cliente entre pantallas públicas.
+- Con sesión (cuenta de la suite confirmada con Mailpit): login, navegación cliente por la barra lateral entre todas las rutas privadas en ambos sentidos, carga directa de cada una, `/`, `/login` y `/register` (→ `/dashboard`), `/reset-password` y cierre de sesión.
+
+Falla si la consola del navegador recibe un `console.error`, un error no capturado o un insight de Next.js, o si el log de `next dev` (`test-logs/dev-server.log`, revisado en el `globalTeardown` cuando deja de crecer) contiene errores o insights (`findDevServerErrors`, `tests/dev/helpers/dev-log.ts`; tests en `tests/unit/dev-check.test.ts`). Un worker y sin reintentos. Toda ruta nueva (pública o privada) se añade a esta spec. Red rápida sin servidor: `tests/unit/testing-instant-private-pages.test.ts` exige `export const instant = false` en toda página o layout de `(app)` que haga `await requireUser(...)` (regla 14 de §4).
+
 ## 4. Reglas para Develop
 
 1. Todo cambio en `src/lib/domain/` o en un esquema Zod incluye sus tests unitarios.
@@ -143,6 +152,7 @@ E2E (`tests/e2e/auth-*.spec.ts`): login (pantalla, obligatorios, credenciales in
 11. Trabajar solo en la rama indicada en el brief (comprobarlo con `git branch --show-current`), nunca en `main` ni `develop`; no crear ni cambiar ramas, no commitear, no hacer merge, rebase, push ni force push; no versionar secretos ni `.env.local`.
 12. Las pruebas con BD solo se ejecutan contra el entorno de pruebas aislado (§1.1), cargando `.env.test.local` y pasando por la guardia `resolveSupabaseTestEnv`; nunca contra producción ni con `.env.local`.
 13. Toda migración nueva va acompañada de `npx supabase db reset` sin errores, `npm run db:types` (tipos versionados al día) y, si cambia el modelo o la seguridad, de sus tests de integración y pgTAP.
+14. Toda página o layout que lea la sesión u otros datos de la petición (`cookies()`, `connection()`, `requireUser()`) fuera de `<Suspense>` declara `export const instant = false` (ARCHITECTURE §4.5) y `npm run test:dev` pasa sin errores ni insights de Next.js; las rutas nuevas se añaden a `tests/dev/dev-validation.spec.ts`.
 
 ## 5. Convenciones de tests
 
