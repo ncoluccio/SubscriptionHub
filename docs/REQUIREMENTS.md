@@ -11,11 +11,13 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 ## 2. Requisitos funcionales
 
 ### RF-01 Autenticación
-- RF-01.1 Registro con email y contraseña (mínimo 8 caracteres).
-- RF-01.2 Login con email y contraseña; mensaje de error genérico si falla ("Email o contraseña incorrectos").
-- RF-01.3 Logout desde cualquier pantalla autenticada.
-- RF-01.4 Las rutas de la aplicación requieren sesión; sin sesión se redirige a `/login`. Con sesión, `/login` y `/register` redirigen a `/dashboard`.
-- RF-01.5 La sesión persiste al recargar la página.
+- RF-01.1 Registro con email (obligatorio, válido, normalizado sin espacios y en minúsculas) y contraseña (mínimo 8 caracteres) con confirmación coincidente. La cuenta debe confirmarse con el enlace que se envía por correo antes de poder iniciar sesión; la pantalla lo indica con un mensaje claro y no revela si el email ya estaba registrado. _(Etapa 3: confirmación de correo activada en todos los entornos.)_
+- RF-01.2 Login con email y contraseña; mensaje de error genérico si falla ("Email o contraseña incorrectos"), igual para un email inexistente. Tras el login se va a `/dashboard` o al destino interno solicitado (`next`, solo rutas privadas de una lista blanca). Opción de mostrar/ocultar la contraseña y enlaces a registro y recuperación.
+- RF-01.3 Logout desde cualquier pantalla autenticada; tras salir no se puede volver a contenido privado (tampoco con "atrás").
+- RF-01.4 Las rutas de la aplicación requieren sesión; sin sesión se redirige a `/login` (conservando el destino interno en `next`). Con sesión, `/login` y `/register` redirigen a `/dashboard`. `/` redirige según la sesión.
+- RF-01.5 La sesión persiste al recargar la página y se renueva automáticamente; una sesión caducada o inválida que no se puede renovar lleva a `/login`.
+- RF-01.6 Recuperación de contraseña: `/forgot-password` envía el correo nativo de Supabase (mismo mensaje exista o no la cuenta); su enlace lleva a `/reset-password` para fijar una contraseña nueva (mínimo 8, con confirmación). Los enlaces inválidos, usados o caducados muestran un mensaje claro. _(Etapa 3.)_
+- RF-01.7 Formularios validados en cliente y servidor (Zod) con mensajes en español, estados de carga y sin envíos duplicados; nunca se muestran errores internos de Supabase. _(Etapa 3.)_
 
 ### RF-02 Categorías
 - RF-02.1 Listar las categorías propias.
@@ -88,7 +90,7 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 | RNF-02 | Seguridad: RLS activado en todas las tablas; validación Zod en servidor; sin `service_role` en la app; sin secretos en el repositorio. |
 | RNF-03 | Accesibilidad: controles con label, navegación por teclado, contraste AA en ambos temas. |
 | RNF-04 | Rendimiento razonable: páginas principales renderizadas en servidor; sin peticiones N+1 evidentes. |
-| RNF-05 | Calidad: lint y typecheck sin errores; tests unitarios de dominio con cobertura ≥ 90 % de líneas en `src/lib/domain/` (medida con `npm run test:coverage`); E2E de flujos críticos. |
+| RNF-05 | Calidad: lint y typecheck sin errores; tests unitarios de dominio con cobertura ≥ 90 % de líneas en `src/lib/domain/` y en los módulos puros de autenticación (medida con `npm run test:coverage`); E2E de flujos críticos. |
 | RNF-06 | CI en GitHub Actions en cada push/PR: lint, typecheck, format:check, tests unitarios, cobertura (`test:coverage`), build, E2E y, de forma **obligatoria**, integración (migraciones, pgTAP, tipos al día y `test:integration`) contra un Supabase local efímero en el runner (nunca contra producción). _(Etapa 2: antes la integración dependía de secretos de un proyecto remoto.)_ |
 | RNF-07 | Despliegue gratuito en Vercel con URL pública; base de datos en Supabase (plan gratuito). |
 | RNF-08 | Código y archivos de agentes publicados en GitHub. |

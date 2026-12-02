@@ -2,7 +2,8 @@
  * Infraestructura de los tests de integración contra el Supabase LOCAL de pruebas.
  *
  * - Solo se usa la clave publicable: clientes anónimos y clientes de usuarios reales
- *   (signUp + signInWithPassword). Nunca service_role ni clientes administrativos.
+ *   (signUp + confirmación con el enlace real de Mailpit + signInWithPassword). Nunca
+ *   service_role ni clientes administrativos.
  * - Cada usuario tiene un email único por ejecución, así los tests no dependen de
  *   datos previos (ni del seed) ni del orden de ejecución. El email sigue el patrón
  *   exclusivo de la suite (`shub-it-…@example.test`) para que el globalSetup pueda
@@ -15,6 +16,7 @@ import { expect } from "vitest";
 
 import type { Database, TablesInsert } from "@/types/database";
 
+import { deleteEmails, extractAuthLink, resolveMailpitUrl, waitForEmail } from "../../helpers/mailpit";
 import { resolveSupabaseTestEnv } from "../../helpers/test-env";
 
 import { buildTestUserEmail } from "./test-users-cleanup";
@@ -45,6 +47,8 @@ type LooseDatabase = {
 export type LooseClient = SupabaseClient<LooseDatabase>;
 
 const env = resolveSupabaseTestEnv(process.env);
+export const mailpitUrl = resolveMailpitUrl(process.env);
+export const testEnv = env;
 
 const authOptions = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } as const;
 
@@ -62,13 +66,40 @@ export interface TestUser {
   loose: LooseClient;
 }
 
-/** Registra un usuario nuevo (email único de la suite) e inicia sesión con él. */
+/** Email único de la suite para un usuario de prueba (patrón que limpia el globalSetup). */
+export function newTestUserEmail(prefix: string): string {
+  return buildTestUserEmail(prefix, `${Date.now()}-${randomUUID().slice(0, 8)}`);
+}
+
+/** Contraseña aleatoria de un usuario de prueba (nunca se imprime). */
+export function newTestPassword(): string {
+  return `pw-${randomUUID()}`;
+}
+
+/**
+ * Confirma la cuenta por el flujo real (etapa 3, confirmación de correo activada):
+ * lee en Mailpit el correo de confirmación que envía Supabase Auth, extrae el
+ * `token_hash` del enlace y lo verifica con `verifyOtp`, como hace `/auth/confirm`.
+ */
+export async function confirmTestUserEmail(email: string): Promise<void> {
+  const message = await waitForEmail(mailpitUrl, email, { subjectIncludes: "Confirma tu cuenta" });
+  const link = extractAuthLink(message.html);
+  const { error } = await createAnonClient().auth.verifyOtp({ type: "email", token_hash: link.tokenHash });
+  if (error) throw new Error(`No se pudo confirmar ${email}: ${error.code ?? error.status ?? "error"}`);
+  await deleteEmails(mailpitUrl, [message.id]);
+}
+
+/**
+ * Registra un usuario nuevo (email único de la suite), confirma su correo con el
+ * enlace real de Mailpit e inicia sesión con él.
+ */
 export async function createTestUser(prefix: string): Promise<TestUser> {
-  const email = buildTestUserEmail(prefix, `${Date.now()}-${randomUUID().slice(0, 8)}`);
-  const password = `pw-${randomUUID()}`;
+  const email = newTestUserEmail(prefix);
+  const password = newTestPassword();
 
   const signUp = await createAnonClient().auth.signUp({ email, password });
   if (signUp.error) throw new Error(`No se pudo registrar ${email}: ${signUp.error.message}`);
+  await confirmTestUserEmail(email);
 
   const client = createAnonClient();
   const signIn = await client.auth.signInWithPassword({ email, password });

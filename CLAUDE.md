@@ -34,7 +34,7 @@ La delegación se hace **siempre** con la herramienta nativa de subagentes de Cl
 5. **Delegar a Testing** la revisión independiente de **la misma rama**, con el handoff de Develop y los criterios. Testing devuelve `PASS` o `FAIL`.
 6. **Si FAIL**: reenviar a Develop **exactamente** los hallazgos de Testing; Develop corrige **en la misma rama** y se vuelve al paso 5. Máximo **5 iteraciones** Develop→Testing por tarea.
 7. **Si PASS**: verificar los Quality Gates (ver «Estrategia de ramas»): con `git status`/`git diff --stat`, que Testing solo tocó rutas permitidas, y con `git diff --cached`, que no hay secretos ni `.env.local`. Registrar en `DEVELOPMENT_LOG.md`, actualizar el estado en `ROADMAP.md` y hacer commit en la rama de trabajo.
-8. **Integrar**: cuando todas las tareas de la rama están en PASS y se superan los Quality Gates, el Orchestrator integra la rama en `develop` con `git merge --no-ff`. La integración en `main` solo se hace con autorización explícita del usuario.
+8. **Integrar**: cuando todas las tareas de la rama están en PASS y se superan los Quality Gates, el Orchestrator sube la rama, abre un PR hacia `develop` ligado a la issue de la tarea o etapa, espera la CI en verde y mergea el PR con merge commit (sin squash); después cierra la issue. La integración en `main` solo se hace con autorización explícita del usuario.
 9. **Bloqueo**: si tras 5 iteraciones sigue en FAIL, detenerse y reportar al usuario el bloqueo (hallazgos pendientes, intentos, hipótesis, opciones). No avanzar de etapa ni integrar la rama.
 
 Reglas no negociables:
@@ -70,7 +70,8 @@ Reglas no negociables:
   2. Comprobaciones obligatorias de la etapa según `docs/TESTING_GUIDELINES.md` §2 (`lint`, `typecheck`, `format:check`, `test`, `test:coverage`, `test:integration`, `test:e2e`, `build`, según aplique), ejecutadas por Testing en esa rama con resultado real en verde.
   3. Verificación por el Orchestrator de que el diff de Testing solo toca rutas permitidas.
   4. Verificación por el Orchestrator de que el diff no contiene secretos ni archivos `.env.local`.
-- Integración en `develop`: `git merge --no-ff <rama>`, hecha por el Orchestrator tras superar los Quality Gates.
+- Integración en `develop`: mediante PR de GitHub (`<rama>` → `develop`) ligado a una issue, con la CI en verde, mergeado con merge commit por el Orchestrator tras superar los Quality Gates. Cada etapa o hallazgo pendiente tiene su issue; la issue se cierra al integrar (a mano si el PR no va a la rama por defecto).
+- Los commits, PRs, issues y comentarios no llevan líneas de atribución a herramientas de IA.
 - No se hacen merges a `main` sin autorización explícita del usuario.
 - Nunca se hace force push (`--force` ni `--force-with-lease`) ni se reescribe historial ya integrado.
 

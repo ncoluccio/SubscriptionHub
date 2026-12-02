@@ -36,7 +36,7 @@ jobs:
         run: npm run format:check
       - name: Tests unitarios
         run: npm run test
-      - name: Cobertura (≥ 90 % de líneas en src/lib/domain)
+      - name: Cobertura (≥ 90 % de líneas en src/lib/domain y módulos puros de autenticación)
         run: npm run test:coverage
       - name: Build
         run: npm run build
@@ -57,9 +57,11 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      - name: Arrancar Supabase local (solo Postgres, Auth, PostgREST, Kong y pg-meta)
+      - name: Arrancar Supabase local (Postgres, Auth, PostgREST, Kong, pg-meta y Mailpit)
         # stdout incluye la tabla de claves locales: se descarta. Los errores van a stderr.
-        run: npx supabase start -x studio,mailpit,imgproxy,storage-api,realtime,edge-runtime,logflare,vector,supavisor > /dev/null
+        # Mailpit es necesario: la confirmación de correo está activada (etapa 3) y los tests
+        # leen ahí los correos reales de confirmación y recuperación.
+        run: npx supabase start -x studio,imgproxy,storage-api,realtime,edge-runtime,logflare,vector,supavisor > /dev/null
       - name: Aplicar migraciones y seed desde cero
         run: npx supabase db reset
       - name: Linter de base de datos
@@ -83,15 +85,17 @@ jobs:
           done
           api_url="$(grep '^API_URL=' "$status_file" | cut -d= -f2- | tr -d '"')"
           publishable_key="$(grep '^PUBLISHABLE_KEY=' "$status_file" | cut -d= -f2- | tr -d '"')"
+          mailpit_url="$(grep '^MAILPIT_URL=' "$status_file" | cut -d= -f2- | tr -d '"')"
           rm -f "$status_file"
-          if [ -z "$api_url" ] || [ -z "$publishable_key" ]; then
-            echo "::error::No se pudo obtener la URL o la clave publicable del Supabase local."
+          if [ -z "$api_url" ] || [ -z "$publishable_key" ] || [ -z "$mailpit_url" ]; then
+            echo "::error::No se pudo obtener la URL, la clave publicable o la URL de Mailpit del Supabase local."
             exit 1
           fi
           {
             echo "SUPABASE_ENV=test"
             echo "NEXT_PUBLIC_SUPABASE_URL=$api_url"
             echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$publishable_key"
+            echo "MAILPIT_URL=$mailpit_url"
           } > .env.test.local
       - name: Tests de integración (RLS y restricciones)
         run: npm run test:integration
@@ -99,12 +103,14 @@ jobs:
         if: ${{ always() }}
         run: npx supabase stop --no-backup
 
-  # E2E: en la etapa 2 solo hay smoke de la página inicial, que no usa Supabase, por
-  # lo que se ejecuta sin configuración de Supabase. Los E2E con BD (etapa 3 en
-  # adelante) usarán también un Supabase local en el runner, como `integration`.
+  # E2E OBLIGATORIOS (etapa 3: autenticación) contra un Supabase LOCAL efímero en el
+  # runner, igual que `integration` (con Mailpit para los correos de confirmación y
+  # recuperación). Sin `if`: si algo falla, el workflow falla. Nunca se usa service_role
+  # ni se toca producción; las claves locales no se imprimen.
   e2e:
-    name: E2E (Playwright)
+    name: E2E (Playwright + Supabase local)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       E2E_BASE_URL: http://localhost:3000
       NEXT_PUBLIC_SITE_URL: http://localhost:3000
@@ -115,6 +121,32 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      - name: Arrancar Supabase local (Postgres, Auth, PostgREST, Kong, pg-meta y Mailpit)
+        run: npx supabase start -x studio,imgproxy,storage-api,realtime,edge-runtime,logflare,vector,supavisor > /dev/null
+      - name: Aplicar migraciones y seed desde cero
+        run: npx supabase db reset
+      - name: Generar .env.test.local (Supabase local)
+        run: |
+          status_file="$RUNNER_TEMP/supabase-status.env"
+          npx supabase status -o env > "$status_file"
+          # Enmascara cualquier clave o secreto local antes de usarlo.
+          grep -E '^[A-Z_]*(KEY|SECRET)=' "$status_file" | cut -d= -f2- | tr -d '"' | while read -r value; do
+            if [ -n "$value" ]; then echo "::add-mask::$value"; fi
+          done
+          api_url="$(grep '^API_URL=' "$status_file" | cut -d= -f2- | tr -d '"')"
+          publishable_key="$(grep '^PUBLISHABLE_KEY=' "$status_file" | cut -d= -f2- | tr -d '"')"
+          mailpit_url="$(grep '^MAILPIT_URL=' "$status_file" | cut -d= -f2- | tr -d '"')"
+          rm -f "$status_file"
+          if [ -z "$api_url" ] || [ -z "$publishable_key" ] || [ -z "$mailpit_url" ]; then
+            echo "::error::No se pudo obtener la URL, la clave publicable o la URL de Mailpit del Supabase local."
+            exit 1
+          fi
+          {
+            echo "SUPABASE_ENV=test"
+            echo "NEXT_PUBLIC_SUPABASE_URL=$api_url"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$publishable_key"
+            echo "MAILPIT_URL=$mailpit_url"
+          } > .env.test.local
       - name: Instalar Chromium para Playwright
         run: npx playwright install --with-deps chromium
       - name: Tests E2E
@@ -126,3 +158,6 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+      - name: Parar Supabase local
+        if: ${{ always() }}
+        run: npx supabase stop --no-backup

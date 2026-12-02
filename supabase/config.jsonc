@@ -195,6 +195,9 @@
     // The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
+    // SubscriptionHub: los enlaces de los correos (plantillas de `auth.email.template`) apuntan a
+    // `{{ .SiteURL }}/auth/confirm?token_hash=…` (flujo token_hash + verifyOtp de @supabase/ssr), así
+    // que no dependen de `redirect_to`. Se mantiene la ruta de callback en la lista de permitidas.
     "additional_redirect_urls": ["http://localhost:3000/auth/confirm", "http://127.0.0.1:3000/auth/confirm"],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
@@ -233,7 +236,9 @@
 
     "rate_limit": {
       // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-      "email_sent": 2,
+      // SubscriptionHub: elevado SOLO en local (Mailpit). Con la confirmación de correo activada,
+      // cada usuario de los tests de integración y E2E recibe un correo de confirmación.
+      "email_sent": 1000,
       // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
       "sms_sent": 30,
       // Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
@@ -245,7 +250,8 @@
       // registra varios usuarios nuevos desde la misma IP.
       "sign_in_sign_ups": 1000,
       // Number of OTP / Magic link verifications that can be made in a 5 minute interval per IP address.
-      "token_verifications": 30,
+      // SubscriptionHub: elevado SOLO en local: cada usuario de prueba confirma su cuenta con verifyOtp.
+      "token_verifications": 1000,
       // Number of Web3 logins that can be made in a 5 minute interval per IP address.
       "web3": 30
     },
@@ -265,9 +271,10 @@
       // addresses. If disabled, only the new email is required to confirm.
       "double_confirm_changes": true,
       // If enabled, users need to confirm their email address before signing in.
-      // SubscriptionHub: desactivada en local (desarrollo y pruebas) para que los tests creen usuarios
-      // con signUp sin service_role (ARCHITECTURE §4 y §9). En producción se decide en la etapa 10.
-      "enable_confirmations": false,
+      // SubscriptionHub (etapa 3): ACTIVADA, igual que en producción. En local los correos llegan a
+      // Mailpit (http://127.0.0.1:54324); los tests leen ahí el enlace real y confirman la cuenta con
+      // verifyOtp, sin service_role (ARCHITECTURE §4, TESTING_GUIDELINES §1.1).
+      "enable_confirmations": true,
       // If enabled, users will need to reauthenticate or have logged in recently to change their password.
       "secure_password_change": false,
       // If enabled, users will need to provide their current password to change their password, unless
@@ -291,13 +298,19 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // SubscriptionHub: plantillas en español con enlaces al flujo token_hash
+      // (`/auth/confirm?token_hash=…&type=…`, verificado en el servidor con verifyOtp). En producción
+      // se copian en Authentication → Email Templates (ARCHITECTURE §4).
+      "template": {
+        "confirmation": {
+          "subject": "Confirma tu cuenta de SubscriptionHub",
+          "content_path": "./supabase/templates/confirmation.html"
+        },
+        "recovery": {
+          "subject": "Restablece tu contraseña de SubscriptionHub",
+          "content_path": "./supabase/templates/recovery.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {

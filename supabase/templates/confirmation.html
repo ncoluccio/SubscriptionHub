@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="es">
+  <body style="font-family: Arial, Helvetica, sans-serif; color: #171717">
+    <h2>Confirma tu cuenta de SubscriptionHub</h2>
+    <p>Hola:</p>
+    <p>Para activar tu cuenta, confirma tu dirección de correo electrónico con el siguiente enlace:</p>
+    <p>
+      <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email&amp;next=/dashboard"
+        >Confirmar mi correo electrónico</a
+      >
+    </p>
+    <p>Si no has creado una cuenta en SubscriptionHub, ignora este mensaje.</p>
+  </body>
+</html>

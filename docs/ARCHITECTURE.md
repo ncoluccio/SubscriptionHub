@@ -6,8 +6,8 @@
 Navegador ──► Vercel (Next.js App Router)
                ├─ Server Components  → lecturas (supabase-js con cookies de sesión)
                ├─ Server Actions     → mutaciones validadas con Zod
-               ├─ proxy/middleware   → refresco de sesión y protección de rutas
-               └─ Route Handler      → /auth/confirm (confirmación de email)
+               ├─ proxy (src/proxy.ts) → refresco de sesión y redirecciones (Next 16)
+               └─ Route Handlers     → /auth/confirm (enlaces de correo) y /auth/signout
                          │
                          ▼
                Supabase (Auth + PostgreSQL con RLS)
@@ -31,9 +31,12 @@ Decisiones clave:
 ```
 src/
   app/
+    (auth)/layout.tsx                # pantallas públicas de acceso
     (auth)/login/page.tsx
     (auth)/register/page.tsx
-    (app)/layout.tsx                 # shell autenticado: navegación, tema, logout
+    (auth)/forgot-password/page.tsx
+    (auth)/reset-password/page.tsx
+    (app)/layout.tsx                 # shell autenticado (verifica la sesión): navegación, cabecera, logout
     (app)/dashboard/page.tsx
     (app)/subscriptions/page.tsx     # listado + búsqueda/filtros
     (app)/subscriptions/new/page.tsx
@@ -41,34 +44,36 @@ src/
     (app)/subscriptions/[id]/edit/page.tsx
     (app)/categories/page.tsx
     (app)/payments/page.tsx          # historial global
-    auth/confirm/route.ts
-    layout.tsx  page.tsx (redirige a /dashboard)  not-found.tsx  error.tsx
+    auth/confirm/route.ts            # callback de los enlaces de correo (verifyOtp)
+    auth/signout/route.ts            # cierre de sesión (POST)
+    layout.tsx  page.tsx (redirige a /dashboard o /login)  not-found.tsx  error.tsx
   components/
     ui/                              # shadcn/ui (generado)
-    layout/                          # header, nav, theme-toggle
-    shared/                          # money, empty-state, confirm-dialog
+    layout/                          # app-shell, main-nav, mobile-nav, theme-provider
+    shared/                          # empty-state, placeholder-page, money, confirm-dialog
   features/
-    auth/        actions.ts schemas.ts components/
+    auth/        actions.ts schemas.ts routes.ts errors.ts session.ts components/
     categories/  actions.ts queries.ts schemas.ts components/
     subscriptions/ actions.ts queries.ts schemas.ts components/
     payments/    actions.ts queries.ts schemas.ts components/
     dashboard/   queries.ts components/ (charts, stats, upcoming)
   lib/
-    supabase/    env.ts server.ts client.ts (proxy.ts en la etapa 3)
+    supabase/    env.ts server.ts client.ts proxy.ts (updateSession)
     domain/      billing.ts money.ts dates.ts   # puro, sin I/O
-    utils.ts
+    site-url.ts  utils.ts
   types/database.ts                  # tipos generados desde el esquema (npm run db:types; no editar a mano)
-  proxy.ts                           # o middleware.ts según la versión de Next.js instalada
+  proxy.ts                           # proxy de Next.js 16 (antes middleware.ts)
 supabase/
   config.jsonc                       # configuración del Supabase local (CLI)
+  templates/                         # plantillas de correo de Auth (confirmación y recuperación)
   migrations/                        # SQL versionado (<timestamp>_<nombre>.sql)
   seed.sql                           # datos ficticios SOLO para local (db reset)
   tests/database/                    # tests pgTAP (npm run test:db)
 tests/
   unit/            # Vitest: dominio, esquemas
   integration/     # Vitest: integridad y RLS contra el Supabase local de pruebas (helpers/ incluido)
-  e2e/             # Playwright
-  helpers/         # infraestructura de pruebas (p. ej. test-env.ts: guardia del entorno de pruebas)
+  e2e/             # Playwright (helpers/, globalSetup/globalTeardown de limpieza y revisión del log del servidor, web-server.mts)
+  helpers/         # infraestructura de pruebas (test-env.ts: guardia del entorno; mailpit.ts: correos del Supabase local)
 docs/
   test-reports/    # informes del agente Testing
 .github/workflows/ci.yml
@@ -224,13 +229,106 @@ La regla "fecha no futura" (RN-10) se valida en Zod con la fecha de `Europe/Madr
 
 Función y triggers: `public.set_updated_at()` (`security invoker`, `set search_path = ''`, sin `EXECUTE` para `public`, `anon` ni `authenticated`) con los triggers `categories_set_updated_at` y `subscriptions_set_updated_at` (`before update`). No hay funciones `SECURITY DEFINER` ni otras funciones o triggers.
 
-## 4. Autenticación
+## 4. Autenticación (etapa 3)
 
-- Supabase Auth con email y contraseña mediante `@supabase/ssr` (cookies).
-- `proxy.ts` (o `middleware.ts`) refresca la sesión y redirige según RF-01.4.
-- En cada Server Action y query se obtiene el usuario con `supabase.auth.getUser()`; si no existe, error/redirección.
-- Confirmación de email: desactivada en el Supabase local de desarrollo y pruebas (`supabase/config.jsonc`, §9.1); en producción puede activarse, y `/auth/confirm` gestiona el enlace.
-- Contraseña mínima de 8 caracteres también en Auth (`auth.minimum_password_length = 8`, RF-01.1).
+Supabase Auth con email y contraseña, integrado en Next.js 16 (App Router, Cache Components) con `@supabase/ssr`. Las contraseñas solo las guarda Supabase Auth (cifradas con bcrypt); la aplicación no tiene tablas de usuarios ni guarda contraseñas o tokens en `localStorage`.
+
+### 4.1 Piezas
+
+| Pieza | Archivo | Función |
+|---|---|---|
+| Cliente de servidor | `src/lib/supabase/server.ts` | `createServerClient` con `cookies()` de Next (Server Components, Server Actions, Route Handlers). Un cliente por petición |
+| Cliente de navegador | `src/lib/supabase/client.ts` | `createBrowserClient` (cookies); hoy no lo usa ninguna pantalla de autenticación |
+| Proxy | `src/proxy.ts` + `src/lib/supabase/proxy.ts` | Next 16 renombra `middleware` a `proxy` (`node_modules/next/dist/docs/01-app/01-getting-started/16-proxy.md`). Renueva la sesión en cada petición y aplica las redirecciones optimistas |
+| Capa de acceso | `src/features/auth/session.ts` | `getCurrentUser()` (con `cache` de React, por petición) y `requireUser(next)` |
+| Server Actions | `src/features/auth/actions.ts` | `login`, `register`, `requestPasswordReset`, `updatePassword`; validan con Zod y devuelven `{ ok: true, data }` o `{ ok: false, error, fieldErrors? }` |
+| Route Handlers | `src/app/auth/confirm/route.ts`, `src/app/auth/signout/route.ts` | Callback de los enlaces de correo (`verifyOtp`) y cierre de sesión (`POST`) |
+| Módulos puros | `src/features/auth/schemas.ts`, `routes.ts`, `errors.ts`, `src/lib/site-url.ts`, `src/lib/supabase/cookie-options.ts` | Esquemas Zod, rutas y lista blanca de redirecciones, traducción segura de errores y respuesta neutra del registro, URL del sitio, atributos de la cookie de sesión; cobertura ≥ 90 % |
+| UI | `src/features/auth/components/`, `src/app/(auth)/`, `src/app/(app)/`, `src/components/layout/` | Formularios, layout autenticado (barra lateral, cabecera, menú de usuario, menú móvil) y páginas |
+
+### 4.2 Verificación de la identidad
+
+- **En el servidor nunca se confía en `getSession()`** (lee la cookie sin validarla; lo advierten los tipos de `@supabase/auth-js` 2.120.0 y la guía SSR de Supabase).
+- El proxy, el layout `(app)`, las páginas privadas, `/reset-password` y `updatePassword` usan **`getUser()`**, que valida el access token contra el servidor de Auth en cada llamada. Se eligió frente a `getClaims()` (que con claves asimétricas verifica la firma localmente) porque `getUser()` detecta también las **sesiones cerradas o revocadas** (tras un logout el JWT sigue siendo criptográficamente válido hasta caducar) y, si la sesión ya no existe, borra las cookies. Usar el mismo método en el proxy y en el servidor evita bucles de redirección por discrepancias. Coste: una petición a Auth por navegación, asumible en esta aplicación.
+- Defensa en profundidad: el proxy **no es la única barrera** (la documentación de Next lo indica: un `matcher` o una refactorización pueden dejar rutas o Server Functions sin cubrir). El layout `(app)` llama a `requireUser()` antes de renderizar nada; cada página privada lo vuelve a llamar (deduplicado por `cache` en la misma petición); cada Server Action que necesita sesión la comprueba con `getUser()`. RLS sigue siendo la barrera final de los datos (§3).
+
+### 4.3 Sesión y renovación
+
+- `@supabase/ssr` guarda la sesión en cookies `sb-<ref>-auth-token` (troceadas si son grandes). El proxy crea un cliente con las cookies de la petición y llama a `getUser()` inmediatamente: si el access token ha caducado, la librería lo renueva con el refresh token y `setAll` escribe las cookies nuevas en la petición (para los Server Components de esa misma petición) y en la respuesta (para el navegador), junto con las cabeceras anti-caché que indica la librería. Las redirecciones del proxy copian esas cookies (`redirectWithSession`).
+- Los Server Components no pueden escribir cookies (`server.ts` ignora el error): de eso se encarga el proxy, que siempre se ejecuta antes.
+- Sesión caducada y no renovable (refresh token inválido, usado o revocado), cookie manipulada o borrada → `getUser()` devuelve `null` → redirección a `/login`. Verificado en integración (cookie con el access token caducado que se renueva; refresh token inválido que no autentica y borra las cookies) y en E2E (cookies borradas o manipuladas).
+- `jwt_expiry` local = 3600 s (valor por defecto; no se ha acortado). Rotación de refresh tokens activada (`enable_refresh_token_rotation`, reutilización durante 10 s).
+- **Atributos de la cookie** (`src/lib/supabase/cookie-options.ts`, `cookieOptions` común a `server.ts`, `proxy.ts` y `client.ts`): `Path=/`, `SameSite=Lax` (no viaja en `POST` de otros sitios; sí al abrir un enlace, necesario para los correos), `Max-Age` de 400 días (lo fija `@supabase/ssr`; la validez real la marca el refresh token) y **`Secure` cuando `NEXT_PUBLIC_SITE_URL` es `https:`** (producción). En local (`http://localhost`, desarrollo y E2E) no lleva `Secure`. **Sin `HttpOnly`**: decisión explicada en §4.8.
+- Con Cache Components, supabase-js lee el reloj de forma síncrona (`Date.now()`) al cargar la sesión, y Next.js lo registra como error si ocurre durante el prerender (también el de cada petición). `createClient()` de `server.ts` espera a `connection()` antes de crear el cliente, la solución documentada para la E/S síncrona (`node_modules/next/dist/docs/01-app/02-guides/migrating-to-cache-components.md`, paso «Fix synchronous IO»; `instant = false` no lo resuelve). Los E2E hacen fallar la suite si el log de `next start` contiene algún error (§7).
+
+### 4.4 Flujos
+
+- **Registro** (`/register`, `register`): email (recortado y en minúsculas), contraseña (8–72 caracteres) y confirmación coincidente, validados en cliente y servidor con el mismo esquema. Con la confirmación de correo activada, `signUp` devuelve el usuario **sin sesión** y la pantalla muestra "Te hemos enviado un correo de confirmación…". **Sin enumeración de cuentas**: Supabase **no** devuelve un usuario ofuscado con esta configuración; comportamiento real observado (Supabase local, CLI 3.5.0, confirmación activada; fijado en `tests/integration/auth.test.ts`): email ya confirmado → error `user_already_exists` (422); email pendiente de confirmar → reenvía el correo sin error o, si se repite dentro de `max_frequency` (1 s en local, 60 s por defecto en producción), `over_email_send_rate_limit` (429). `getRegisterOutcome` (`errors.ts`) convierte `user_already_exists`, `email_exists` y cualquier 429 en **el mismo mensaje neutro de éxito** que un email nuevo (mismo estado de la UI, sin redirección); solo se muestran los errores que no dependen de que la cuenta exista (registro desactivado, contraseña rechazada, datos inválidos —mensaje genérico que no menciona cuentas—, fallo del servicio). Consecuencia aceptada: un usuario nuevo limitado por un 429 también ve el mensaje de éxito y, si no recibe el correo, puede repetir el registro más tarde. Si un entorno tuviera la confirmación desactivada, `signUp` devuelve la sesión y se redirige a `/dashboard`.
+- **Confirmación** (`/auth/confirm?token_hash=…&type=email&next=/dashboard`): flujo `token_hash` + `verifyOtp` recomendado para SSR (funciona aunque el correo se abra en otro navegador, a diferencia de PKCE). El Route Handler valida `type` (`email`, `signup`, `recovery`) y el formato del token, llama a `verifyOtp` (que crea la sesión en cookies) y redirige a `next` solo si pasa la lista blanca. Enlace inválido, usado o caducado → `/login?notice=link-invalid` (o `/forgot-password?notice=link-invalid` si era de recuperación).
+- **Login** (`/login`, `login`): `signInWithPassword`; error genérico "Email o contraseña incorrectos." tanto para contraseña incorrecta como para email inexistente (Supabase devuelve `invalid_credentials` en ambos casos). Una cuenta sin confirmar recibe "Debes confirmar tu correo electrónico…" (solo se llega a ese error con la contraseña correcta). Éxito → `redirect` al `next` autorizado o a `/dashboard`.
+- **Logout** (`POST /auth/signout`): formulario HTML normal (barra lateral, menú móvil y menú de usuario). Comprueba que el `Origin` es el propio sitio (CSRF), llama a `signOut({ scope: "local" })` (revoca la sesión actual en Auth y borra las cookies aunque falle la red) y responde `303` a `/login?notice=signed-out`. Es una **navegación completa** a propósito: con Cache Components, Next conserva hasta 3 rutas visitadas ocultas en el DOM (`<Activity>`, `node_modules/next/dist/docs/01-app/02-guides/preserving-ui-state.md`); una redirección en el cliente las dejaría en memoria tras salir. La recarga completa descarta ese estado y la caché del router.
+- **Recuperación**: `/forgot-password` (`requestPasswordReset`) llama a `resetPasswordForEmail` y responde siempre el mismo mensaje neutro (también ante límites de envío), salvo fallo del servicio. El correo nativo de Supabase enlaza a `/auth/confirm?token_hash=…&type=recovery`, que abre una sesión de recuperación y redirige a `/reset-password`. Esa página solo muestra el formulario si `getUser()` confirma la sesión; si no, muestra "El enlace no es válido, ya se ha utilizado o ha caducado" y un enlace para pedir otro. `updatePassword` valida, cambia la contraseña con `updateUser`, cierra la sesión de recuperación y lleva a `/login?notice=password-updated`.
+- Los avisos de la URL (`?notice=`) solo aceptan códigos conocidos (`getAuthNotice`): nunca se refleja texto arbitrario. Los errores de Supabase se traducen por su `code` a mensajes fijos en español (`getAuthErrorMessage`); nunca se muestra `error.message`.
+
+### 4.5 Protección de rutas y redirecciones
+
+| Ruta | Sin sesión | Con sesión |
+|---|---|---|
+| `/` | → `/login` | → `/dashboard` |
+| `/login`, `/register` | Formulario | → `next` autorizado o `/dashboard` |
+| `/forgot-password` | Formulario | Formulario |
+| `/reset-password` | Aviso de enlace inválido | Formulario de nueva contraseña |
+| `/auth/confirm`, `/auth/signout` | Callback / cierre de sesión | Ídem |
+| `/dashboard`, `/subscriptions`, `/categories`, `/payments` (y subrutas) | → `/login?next=<ruta>` (sin `next` si es `/dashboard`) | Página (las tres últimas, provisionales hasta las etapas 4–6) |
+
+- El proxy solo redirige navegaciones (`GET`/`HEAD`); las Server Actions (`POST`) se verifican a sí mismas.
+- **Destinos tras el login** (`parseSafeRedirectPath`): solo rutas relativas de la lista blanca de secciones privadas y sus subrutas, con segmentos `[a-z0-9-]` y sin query ni fragmento. Se rechazan sin decodificar: URLs absolutas, `//evil.com`, `/\evil.com`, esquemas (`javascript:`), codificaciones (`%2F`, `%5C`), `..`, espacios, caracteres de control y rutas públicas o desconocidas; el destino por defecto es `/dashboard`. Se valida en el cliente (campo oculto), en la Server Action, en `/auth/confirm` y en el proxy. Sin bucles: `/login` sin sesión nunca redirige.
+- **Caché**: las rutas privadas son dinámicas (el layout `(app)` lee la sesión con `instant = false`, así que no se prerenderiza ni se cachea contenido privado; no se usa `use cache` con datos de usuario). El proxy añade `Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate` a las rutas privadas, a cualquier respuesta con sesión y a todas sus redirecciones. Tras el logout, "atrás" no muestra contenido privado (E2E).
+
+### 4.6 Configuración de Supabase Auth
+
+Local (`supabase/config.jsonc`, versionado):
+
+| Ajuste | Valor | Motivo |
+|---|---|---|
+| `auth.email.enable_confirmations` | `true` | Igual que en producción; los tests confirman con el correo real de Mailpit |
+| `auth.minimum_password_length` | `8` | RF-01.1 |
+| `auth.site_url` / `additional_redirect_urls` | `http://localhost:3000` / `…/auth/confirm` | Las plantillas usan `{{ .SiteURL }}` |
+| `auth.email.template.confirmation` / `.recovery` | `supabase/templates/confirmation.html` / `recovery.html` | Correos en español con enlaces `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=…` |
+| `auth.rate_limit.email_sent` | `1000` (solo local) | Cada usuario de prueba recibe un correo |
+| `auth.rate_limit.token_verifications` | `1000` (solo local) | Cada usuario de prueba confirma su cuenta con `verifyOtp` |
+| `auth.rate_limit.sign_in_sign_ups` | `1000` (solo local) | Muchos registros e inicios de sesión desde la misma IP en las pruebas |
+
+Tras cambiar `config.jsonc` hay que reiniciar el stack (`npx supabase stop && npx supabase start`).
+
+Producción (etapa 10, panel de Supabase → Authentication):
+
+- **URL Configuration**: Site URL = URL pública de Vercel (p. ej. `https://<app>.vercel.app`); Redirect URLs = `https://<app>.vercel.app/auth/confirm` (y, si se usan despliegues de vista previa, `https://*-<cuenta>.vercel.app/**`). En Vercel, `NEXT_PUBLIC_SITE_URL` = la misma URL pública.
+- **Email Templates**: copiar el contenido de `supabase/templates/confirmation.html` ("Confirm signup") y `recovery.html` ("Reset Password") con sus asuntos. Sin ese cambio, las plantillas por defecto usan `{{ .ConfirmationURL }}` y no pasarían por `/auth/confirm`.
+- **Providers → Email**: confirmación de correo activada; longitud mínima de contraseña 8.
+- **SMTP**: el servicio de correo incluido en Supabase **no es para producción**. Según la documentación oficial (https://supabase.com/docs/guides/auth/auth-smtp, consultada en la etapa 3): solo entrega a direcciones del equipo del proyecto (el resto falla con "Email address not authorized"), su límite actual es de 2 mensajes por hora y puede cambiar sin aviso, y no ofrece garantías de entrega. Para usuarios reales hay que configurar un SMTP propio; tras configurarlo, el límite por defecto pasa a 30 mensajes por hora (ajustable en Rate Limits). Mientras no haya SMTP propio, en producción solo podrán confirmar su cuenta y recuperar la contraseña las direcciones del equipo del proyecto.
+
+### 4.7 Diferencias entre entornos
+
+| | Desarrollo | Pruebas automatizadas | Producción |
+|---|---|---|---|
+| Supabase | Local (CLI) | Local (CLI), efímero en CI | Proyecto de producción |
+| Correo | Mailpit (http://127.0.0.1:54324) | Mailpit (los tests leen el enlace real) | SMTP propio (ver 4.6) |
+| Confirmación de correo | Activada | Activada | Activada |
+| Límites de Auth | Elevados (solo local) | Elevados (solo local) | Los del proyecto |
+| Site URL | `http://localhost:3000` | `http://localhost:3000` (`E2E_BASE_URL`) | URL pública |
+
+### 4.8 Decisiones y limitaciones
+
+- `getUser()` en lugar de `getClaims()` en el servidor (ver 4.2).
+- Logout por Route Handler + formulario HTML (navegación completa) en lugar de Server Action (ver 4.4).
+- Los formularios usan `useActionState` disparado desde `onSubmit` (no la prop `action`) para validar antes en el cliente y conservar lo escrito si hay errores (React restablece los formularios enviados con `action`). El botón de envío está desactivado hasta la hidratación y mientras hay un envío en curso: sin envíos duplicados ni envíos nativos sin validar.
+- `/reset-password` muestra el formulario a cualquier sesión válida, no solo a las abiertas con un enlace de recuperación. No es un riesgo nuevo: con `secure_password_change = false`, cualquier sesión ya puede cambiar la contraseña con la API de Auth (`updateUser`). Al cambiarla, Supabase revoca los refresh tokens de las demás sesiones (comprobado por Testing); sus access tokens siguen siendo válidos hasta caducar (≤ 1 h, `jwt_expiry`). **Riesgo residual aceptado**: quien tenga acceso momentáneo a una sesión abierta puede cambiar la contraseña sin conocer la actual. Mitigación opcional en producción: activar `secure_password_change` (reautenticación con código por correo), que exigiría adaptar el formulario.
+- Los destinos `next` no admiten query string (p. ej. filtros de `/subscriptions`): se descartan y se usa la ruta sin parámetros.
+- El cierre de sesión usa `scope: "local"`: revoca la sesión (y su refresh token) del dispositivo actual y borra sus cookies, pero no cierra las de otros dispositivos. **Riesgo residual aceptado**: el access token de la sesión cerrada es un JWT firmado que PostgREST (que solo verifica la firma y la caducidad) sigue aceptando hasta caducar (≤ 1 h); la aplicación, en cambio, rechaza la cookie antigua porque `getUser()` consulta la sesión en Auth (E2E e integración). Solo lo podría usar quien ya hubiera copiado el token antes del logout.
+- **Cookie de sesión sin `HttpOnly`**: `@supabase/ssr` 0.12.7 usa `httpOnly: false` por defecto (`DEFAULT_COOKIE_OPTIONS`) porque su cliente de navegador (`createBrowserClient`) lee y escribe la sesión con `document.cookie`; activarlo dejaría inservible `src/lib/supabase/client.ts` (y cualquier uso futuro de Realtime o consultas desde el cliente). Se mantiene sin `HttpOnly` y se mitiga el riesgo de robo por XSS: ninguna pantalla usa el cliente de navegador (todo pasa por Server Components, Server Actions y Route Handlers), no hay tokens en `localStorage`/`sessionStorage`, React escapa todo el contenido (no se usa `dangerouslySetInnerHTML`), los avisos de la URL solo aceptan códigos conocidos y la cookie es `SameSite=Lax` y `Secure` en producción. Si en el futuro se decide que la app nunca usará el cliente de navegador, bastaría `httpOnly: true` en `getSessionCookieOptions` (ningún otro cambio). Endurecimiento pendiente para la etapa 10: cabecera CSP.
+- **`NEXT_PUBLIC_SITE_URL` en producción**: si falta o no es una URL http(s) válida, `getSiteUrl()` usa `http://localhost:3000` y emite **un aviso claro en el log del servidor** (una vez por proceso), en lugar de fallar: el impacto es acotado (las plantillas de correo usan `{{ .SiteURL }}` de Supabase y Auth rechaza `redirectTo` fuera de su lista de URL permitidas), el build de CI no define la variable y romper el registro o el arranque por ella sería peor. Consecuencia del valor por defecto: la cookie no llevaría `Secure`, así que la variable es obligatoria en Vercel (etapa 10). En tests (`NODE_ENV=test`) no avisa.
+- Los tests de autenticación necesitan el Mailpit del Supabase local; contra un proyecto remoto de pruebas (`SUPABASE_TEST_PROJECT_REF`) no podrían leer los correos.
 
 ## 5. Patrones de código
 
@@ -274,6 +372,7 @@ export async function createSubscription(input: unknown): Promise<ActionResult<S
 | `SUPABASE_TEST_PROJECT_REF` | Solo si se usa un proyecto **remoto** exclusivo de pruebas: ref (o lista separada por comas) de los proyectos de pruebas permitidos. Sin ella, la guardia rechaza cualquier URL remota. Supabase local no la necesita | No (solo tests) | `.env.test.local` |
 | `SUPABASE_PRODUCTION_PROJECT_REF` | Ref del proyecto de producción (o su URL `https://<ref>.supabase.co`, que se normaliza a la ref); si la URL de pruebas coincide, las pruebas abortan. Recomendada | No (solo tests) | `.env.test.local` |
 | `E2E_BASE_URL` | URL contra la que corre Playwright (por defecto `http://localhost:3000`) | No (solo tests) | `.env.test.local` |
+| `MAILPIT_URL` | Mailpit del Supabase local, donde los tests de autenticación leen los correos de confirmación y recuperación (por defecto `http://127.0.0.1:54324`; solo se acepta loopback, `tests/helpers/mailpit.ts`) | No (solo tests) | `.env.test.local` |
 
 Entornos, claramente separados:
 
@@ -292,9 +391,9 @@ Guardia (`tests/helpers/test-env.ts`; tests en `tests/unit/test-env.test.ts`, `t
 1. `assertSupabaseTestEnv` aborta con un mensaje claro si (1) faltan `SUPABASE_ENV`, `NEXT_PUBLIC_SUPABASE_URL` o `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; (2) `SUPABASE_ENV` no es `test`; (3) la URL no es válida o un proyecto remoto no usa https (http solo para Supabase local: `localhost`, `127.0.0.1`, `[::1]`); (4) `SUPABASE_PRODUCTION_PROJECT_REF`, si está declarada, no es interpretable (se acepta la ref, letras y dígitos con las mayúsculas normalizadas a minúsculas, o la URL `https://<ref>.supabase.co`), o (5) la URL coincide con esa ref de producción.
 2. `assertAllowedSupabaseTestTarget` (identificación explícita del entorno permitido, etapa 2): Supabase local se acepta siempre (no puede ser producción); una URL remota solo se acepta si su ref figura en `SUPABASE_TEST_PROJECT_REF`. Así, aunque se copie por error la URL y la clave de producción con `SUPABASE_ENV=test` y sin declarar la ref de producción, las pruebas abortan.
 
-`test:integration` aplica la guardia siempre; Playwright la aplica siempre que haya configuración de Supabase. El servidor de E2E (`webServer`: `next build` + `next start`) se arranca con `NODE_ENV=test`, con lo que Next.js no carga `.env.local` (comportamiento documentado de Next: con `NODE_ENV=test` solo lee `.env.test.local`, `.env.test` y `.env`; el bundle sigue siendo de producción); además recibe siempre las variables de Supabase validadas por la guardia, o vacías si no hay entorno de pruebas. `tests/unit/playwright-config.test.ts` verifica que el `webServer` usa `NODE_ENV=test` y recibe las variables de Supabase, y `tests/unit/next-env-loading.test.ts` fija ese comportamiento de Next (`@next/env`, declarada en `devDependencies` con la misma versión exacta que `next`).
+`test:integration` aplica la guardia siempre; Playwright la aplica siempre que haya configuración de Supabase. El servidor de E2E (`webServer`: `next build` + `next start`) se arranca con `NODE_ENV=test`, con lo que Next.js no carga `.env.local` (comportamiento documentado de Next: con `NODE_ENV=test` solo lee `.env.test.local`, `.env.test` y `.env`; el bundle sigue siendo de producción); además recibe siempre las variables de Supabase validadas por la guardia, o vacías si no hay entorno de pruebas. El `webServer` ejecuta `tests/e2e/web-server.mts` (Node, sin dependencias), que hace `npm run build` + `npm run start` y copia la salida de `next start` a `test-logs/e2e-server.log` (ignorado por git); el `globalTeardown` revisa ese log y **hace fallar la ejecución si el servidor registró algún error** (`tests/e2e/helpers/server-log.ts`: líneas con `⨯`, `Error:`, `TypeError:`, errores no capturados…), porque Playwright no expone la salida del `webServer` a los tests. Solo se toleran avisos esperados de una lista cerrada (el `console.warn` de `@supabase/ssr` ante las cookies manipuladas que envían los E2E de seguridad), que se cuentan aparte. `tests/unit/playwright-config.test.ts` verifica que el `webServer` usa `NODE_ENV=test` y recibe las variables de Supabase, y `tests/unit/next-env-loading.test.ts` fija ese comportamiento de Next (`@next/env`, declarada en `devDependencies` con la misma versión exacta que `next`).
 
-Las pruebas solo usan la clave publicable, nunca `service_role` ni la `SECRET_KEY` local: cada test crea sus propios usuarios con email único (`<prefijo>+<timestamp>-<aleatorio>@example.test`) mediante `signUp` + `signInWithPassword`, lo que requiere la confirmación de email desactivada en el entorno de pruebas (`supabase/config.jsonc`, §4), y opera con la sesión de cada usuario.
+Las pruebas solo usan la clave publicable, nunca `service_role` ni la `SECRET_KEY` local: cada test crea sus propios usuarios con email único (`shub-it-<etiqueta>+<timestamp>-<aleatorio>@example.test`) mediante `signUp`, confirma la cuenta con el enlace real que Supabase Auth entrega en el Mailpit local (`token_hash` + `verifyOtp`, igual que `/auth/confirm`; etapa 3, confirmación de correo activada, §4.6) e inicia sesión con `signInWithPassword`, y opera con la sesión de cada usuario.
 
 Ya no hay secretos de Supabase en GitHub: CI no depende de ningún proyecto remoto (§8). Las claves del Supabase local (de demostración, iguales en todas las instalaciones de la CLI) tampoco se versionan: cada desarrollador las obtiene con `npx supabase status -o env`.
 
@@ -302,10 +401,10 @@ Ya no hay secretos de Supabase en GitHub: CI no depende de ningún proyecto remo
 
 - GitHub Actions (`.github/workflows/ci.yml`), disparadores: `push` a `develop` y `main`, y `pull_request` hacia `develop` y `main`. Tres jobs independientes; ninguno se omite.
 - Job `quality`: `npm ci` → lint → typecheck → format:check → test (unitarios) → test:coverage → build.
-- Job `integration` (**obligatorio**, sin `if`): `npm ci` (instala la CLI `supabase` fijada en `package.json`) → `npx supabase start -x studio,mailpit,imgproxy,storage-api,realtime,edge-runtime,logflare,vector,supavisor` (solo Postgres, Auth, PostgREST, Kong y pg-meta; stdout descartado porque incluye las claves locales) → `npx supabase db reset` (migraciones y seed desde cero) → `npx supabase db lint --schema public --fail-on warning` → `npm run test:db` (pgTAP) → `npm run db:types` + `git diff --exit-code src/types/database.ts` (tipos al día) → genera `.env.test.local` desde `npx supabase status -o env` (enmascara con `::add-mask::` todas las claves y secretos, no imprime nada y borra el archivo temporal) → `npm run test:integration` → `npx supabase stop --no-backup` (siempre). Si cualquier paso falla (Docker, CLI, migración, tests), el job y el workflow fallan.
-- Job `e2e` (`npm run test:e2e`, Chromium): en la etapa 2 solo contiene el smoke de la página inicial, que no usa Supabase, y se ejecuta sin configuración de Supabase. Los E2E con BD (etapa 3 en adelante) usarán también un Supabase local en el runner, igual que `integration`. Publica `playwright-report/` como artefacto.
+- Job `integration` (**obligatorio**, sin `if`): `npm ci` (instala la CLI `supabase` fijada en `package.json`) → `npx supabase start -x studio,imgproxy,storage-api,realtime,edge-runtime,logflare,vector,supavisor` (Postgres, Auth, PostgREST, Kong, pg-meta y Mailpit, necesario desde la etapa 3 porque la confirmación de correo está activada; stdout descartado porque incluye las claves locales) → `npx supabase db reset` (migraciones y seed desde cero) → `npx supabase db lint --schema public --fail-on warning` → `npm run test:db` (pgTAP) → `npm run db:types` + `git diff --exit-code src/types/database.ts` (tipos al día) → genera `.env.test.local` desde `npx supabase status -o env` (URL, clave publicable y `MAILPIT_URL`; enmascara con `::add-mask::` todas las claves y secretos, no imprime nada y borra el archivo temporal) → `npm run test:integration` → `npx supabase stop --no-backup` (siempre). Si cualquier paso falla (Docker, CLI, migración, tests), el job y el workflow fallan.
+- Job `e2e` (**obligatorio** desde la etapa 3, sin `if`; Chromium): `npm ci` → Supabase local con Mailpit (mismos servicios que `integration`) → `npx supabase db reset` → genera `.env.test.local` igual que `integration` → `npx playwright install --with-deps chromium` → `npm run test:e2e` (compila y arranca la app con `NODE_ENV=test`; `E2E_BASE_URL` y `NEXT_PUBLIC_SITE_URL` = `http://localhost:3000`) → publica `playwright-report/` como artefacto → `npx supabase stop --no-backup` (siempre). Producción nunca se toca.
 - El job `check-secrets` de la etapa 1 se ha **eliminado**: existía para decidir si había secretos de un proyecto remoto de pruebas y exigir `SUPABASE_PRODUCTION_PROJECT_REF`; con Supabase local en el runner no hay secretos que comprobar y la integración ya no puede omitirse.
-- Scripts (`package.json`): `dev`, `build`, `start`, `lint`, `typecheck` (`next typegen && tsc --noEmit`), `format` / `format:check` (Prettier), `test` = Vitest solo sobre `tests/unit/` (no necesita red ni credenciales); `test:coverage` = lo mismo con `@vitest/coverage-v8` y umbral del 90 % de líneas en `src/lib/domain/`; `test:integration` = Vitest sobre `tests/integration/` (carga `.env.test.local`, aplica la guardia; falla con un mensaje claro si falta la configuración); `test:db` = `supabase test db` (pgTAP, `supabase/tests/database/`); `db:types` = `supabase gen types typescript --local --schema public > src/types/database.ts && prettier --write src/types/database.ts`; `test:e2e` = Playwright (compila y arranca la app si `E2E_BASE_URL` es local).
+- Scripts (`package.json`): `dev`, `build`, `start`, `lint`, `typecheck` (`next typegen && tsc --noEmit`), `format` / `format:check` (Prettier), `test` = Vitest solo sobre `tests/unit/` (no necesita red ni credenciales); `test:coverage` = lo mismo con `@vitest/coverage-v8` y umbral del 90 % de líneas en `src/lib/domain/` y en los módulos puros de autenticación (`src/features/auth/schemas.ts`, `routes.ts`, `errors.ts`, `src/lib/site-url.ts` y `src/lib/supabase/cookie-options.ts`, etapa 3); `test:integration` = Vitest sobre `tests/integration/` (carga `.env.test.local`, aplica la guardia; falla con un mensaje claro si falta la configuración); `test:db` = `supabase test db` (pgTAP, `supabase/tests/database/`); `db:types` = `supabase gen types typescript --local --schema public > src/types/database.ts && prettier --write src/types/database.ts`; `test:e2e` = Playwright (compila y arranca la app si `E2E_BASE_URL` es local).
 - Vercel conectado al repositorio: despliegue de producción desde la rama `main`.
 
 ## 9. Supabase local, migraciones, tipos, seed y decisiones de modelo de datos (etapa 2)
@@ -313,7 +412,7 @@ Ya no hay secretos de Supabase en GitHub: CI no depende de ningún proyecto remo
 ### 9.1 Supabase local
 
 - CLI `supabase` como `devDependency` con versión exacta (3.5.0): `npx supabase …` usa siempre la misma versión en local y en CI.
-- `supabase/config.jsonc` (formato de la CLI 3.x, equivalente al antiguo `config.toml`), versionado y sin secretos (los valores sensibles de proveedores externos usan `env(...)` y están desactivados). Ajustes del proyecto: `project_id = subscriptionhub`; `auth.email.enable_confirmations = false` (en local, para que los tests y el desarrollo creen usuarios con `signUp` sin `service_role`); `auth.minimum_password_length = 8` (RF-01.1); `auth.site_url = http://localhost:3000` y redirecciones a `/auth/confirm`; `auth.rate_limit.sign_in_sign_ups = 1000` (solo local: cada ejecución de los tests registra varios usuarios desde la misma IP); `api.auto_expose_new_tables = false` (los privilegios se conceden solo en las migraciones); Realtime, Storage, Edge Functions y Analytics desactivados (no se usan). Studio (`http://127.0.0.1:54323`) y Mailpit siguen disponibles en local.
+- `supabase/config.jsonc` (formato de la CLI 3.x, equivalente al antiguo `config.toml`), versionado y sin secretos (los valores sensibles de proveedores externos usan `env(...)` y están desactivados). Ajustes del proyecto: `project_id = subscriptionhub`; `auth.email.enable_confirmations = true` (etapa 3; en la etapa 2 estaba desactivada: los tests confirman ahora cada cuenta con el correo real de Mailpit, sin `service_role`); plantillas de correo en `supabase/templates/`; `auth.minimum_password_length = 8` (RF-01.1); `auth.site_url = http://localhost:3000` y redirecciones a `/auth/confirm`; `auth.rate_limit.sign_in_sign_ups`, `email_sent` y `token_verifications = 1000` (solo local: cada ejecución de los tests registra, confirma e inicia sesión con muchos usuarios desde la misma IP; detalle en §4.6); `api.auto_expose_new_tables = false` (los privilegios se conceden solo en las migraciones); Realtime, Storage, Edge Functions y Analytics desactivados (no se usan). Studio (`http://127.0.0.1:54323`) y Mailpit siguen disponibles en local.
 - `supabase/.gitignore` (generado) excluye `.branches`, `.temp` y archivos `.env` de la carpeta.
 - Comandos: `npx supabase start` (arranca y aplica migraciones + seed la primera vez), `npx supabase db reset` (recrea la BD desde cero: migraciones + seed), `npx supabase status -o env` (URL y clave publicable para `.env.test.local`/`.env.local`), `npx supabase stop`.
 
@@ -328,7 +427,7 @@ Ya no hay secretos de Supabase en GitHub: CI no depende de ningún proyecto remo
 - `src/types/database.ts` se **genera** desde el esquema real del Supabase local (`npm run db:types`) y se versiona formateado con Prettier. No se editan ni duplican tipos a mano: el resto del código usa `Database`, `Tables<"…">`, `TablesInsert<"…">`, `Enums<"…">` y `Constants`.
 - Tras cada migración: `npx supabase db reset && npm run db:types`. CI regenera los tipos y falla si difieren de los versionados.
 - `numeric(10,2)` se expone como `number` en JSON. El dominio convierte a céntimos enteros (`Math.round(amount * 100)`, RN-04) en cuanto lee un importe y vuelve a euros con dos decimales solo al escribir.
-- Clientes tipados con `Database`: `src/lib/supabase/server.ts` (`createServerClient` de `@supabase/ssr` con `cookies()` asíncrono de Next 16; para Server Components, Server Actions y Route Handlers) y `src/lib/supabase/client.ts` (`createBrowserClient`, Client Components). Ambos leen la configuración pública con `getSupabasePublicEnv` (`src/lib/supabase/env.ts`), que falla con un mensaje en español si falta. El proxy de refresco de sesión llega en la etapa 3.
+- Clientes tipados con `Database`: `src/lib/supabase/server.ts` (`createServerClient` de `@supabase/ssr` con `cookies()` asíncrono de Next 16; para Server Components, Server Actions y Route Handlers) y `src/lib/supabase/client.ts` (`createBrowserClient`, Client Components). Ambos leen la configuración pública con `getSupabasePublicEnv` (`src/lib/supabase/env.ts`), que falla con un mensaje en español si falta. El proxy de refresco de sesión (`src/lib/supabase/proxy.ts` + `src/proxy.ts`) se añadió en la etapa 3 (§4).
 
 ### 9.4 Seed (solo desarrollo y pruebas)
 

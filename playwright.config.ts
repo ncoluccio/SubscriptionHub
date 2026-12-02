@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { SERVER_LOG_ENV, getServerLogPath } from "./tests/e2e/helpers/server-log";
 import { loadTestEnvFile, resolveSupabaseTestEnv } from "./tests/helpers/test-env";
 
 // Los E2E nunca leen .env.local: solo .env.test.local (si existe) o el entorno (CI).
@@ -8,7 +9,8 @@ loadTestEnvFile();
 
 const baseURL = process.env.E2E_BASE_URL?.trim() || "http://localhost:3000";
 const target = new URL(baseURL);
-const isLocalTarget = target.hostname === "localhost" || target.hostname === "127.0.0.1";
+// Destino local: Playwright arranca la app y su log se revisa al final (global-teardown).
+const serverLogPath = getServerLogPath(baseURL);
 
 // Si hay configuración de Supabase, debe ser la del entorno de pruebas (guardia).
 const hasSupabaseConfig = Boolean(
@@ -18,6 +20,12 @@ const supabase = hasSupabaseConfig ? resolveSupabaseTestEnv(process.env) : null;
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  // Borra las cuentas de prueba de la suite al inicio y al final (solo Supabase local).
+  globalSetup: "./tests/e2e/global-setup.ts",
+  globalTeardown: "./tests/e2e/global-teardown.ts",
+  // Los flujos de autenticación encadenan Server Action + Supabase Auth + render en el
+  // servidor; con varios workers en paralelo pueden superar los 5 s por defecto.
+  expect: { timeout: 10_000 },
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
@@ -30,9 +38,12 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   // Contra un destino local se compila y arranca la app; contra una URL remota
   // (p. ej. smoke de producción, etapa 10) no se arranca servidor.
-  webServer: isLocalTarget
+  webServer: serverLogPath
     ? {
-        command: `npm run build && npm run start -- --port ${target.port || "3000"}`,
+        // `npm run build` + `npm run start`, copiando la salida de `next start` a
+        // test-logs/e2e-server.log: el teardown hace fallar la suite si el servidor
+        // registra algún error (Playwright no expone ese log a los tests).
+        command: `node tests/e2e/web-server.mts ${target.port || "3000"}`,
         url: baseURL,
         reuseExistingServer: false,
         timeout: 300_000,
@@ -50,6 +61,7 @@ export default defineConfig({
           NEXT_PUBLIC_SUPABASE_URL: supabase?.supabaseUrl ?? "",
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: supabase?.publishableKey ?? "",
           NEXT_PUBLIC_SITE_URL: baseURL,
+          [SERVER_LOG_ENV]: serverLogPath,
         },
       }
     : undefined,
