@@ -1,0 +1,154 @@
+/**
+ * Comprobación del modo dev (issue #9): ninguna ruta debe producir errores ni insights de
+ * Next.js en `next dev` (p. ej. «Instant»: datos sin caché fuera de `<Suspense>` en una
+ * ruta no marcada como bloqueante), con y sin sesión, en navegación directa y en
+ * navegación cliente desde la barra lateral.
+ *
+ * Aquí se vigila la consola del navegador (cada test falla si recibe un `console.error`, un
+ * error no capturado o un insight); el log del servidor lo revisa el teardown
+ * (tests/dev/global-teardown.ts). No repite los E2E funcionales: solo recorre las rutas.
+ */
+import { expect, test as base, type Page } from "@playwright/test";
+
+import { createConfirmedAccount, loginAs } from "../e2e/helpers/auth";
+
+import { isBrowserConsoleIssue } from "./helpers/dev-log";
+
+const PRIVATE_PAGES = [
+  { path: "/dashboard", heading: "Dashboard", link: "Dashboard" },
+  { path: "/subscriptions", heading: "Suscripciones", link: "Suscripciones" },
+  { path: "/categories", heading: "Categorías", link: "Categorías" },
+  { path: "/payments", heading: "Historial de pagos", link: "Historial de pagos" },
+] as const;
+
+/** Primera línea de un mensaje (sin la pila), para que el informe sea legible. */
+function firstLine(text: string): string {
+  return text.split(/\r?\n/, 1)[0] ?? "";
+}
+
+/** Silencio exigido (sin mensajes de consola ni peticiones) para dar una ruta por asentada. */
+const QUIET_MS = 1_500;
+
+interface ConsoleWatch {
+  issues: string[];
+  /** Espera a que la página quede en silencio (sondeo con plazo máximo, sin esperas fijas). */
+  settle: () => Promise<void>;
+}
+
+const test = base.extend<{ consoleWatch: ConsoleWatch }>({
+  // `provide` es el `use` de los fixtures de Playwright (otro nombre para que la regla de
+  // hooks de React no lo confunda con `use()`).
+  consoleWatch: async ({ page }, provide) => {
+    const issues: string[] = [];
+    let lastActivity = Date.now();
+    const touch = () => {
+      lastActivity = Date.now();
+    };
+    page.on("console", (message) => {
+      touch();
+      if (isBrowserConsoleIssue(message.type(), message.text())) {
+        issues.push(`[${page.url()}] console.${message.type()}: ${firstLine(message.text())}`);
+      }
+    });
+    page.on("pageerror", (error) => {
+      touch();
+      issues.push(`[${page.url()}] error no capturado: ${firstLine(error.message)}`);
+    });
+    page.on("request", touch);
+    page.on("requestfinished", touch);
+
+    const settle = async () => {
+      touch();
+      await expect
+        .poll(() => Date.now() - lastActivity, { timeout: 30_000, intervals: [250] })
+        .toBeGreaterThanOrEqual(QUIET_MS);
+    };
+
+    await provide({ issues, settle });
+
+    // Tras el test, ningún problema en la consola del navegador.
+    await settle();
+    expect(issues, "la consola del navegador no debe registrar errores ni insights de Next.js").toEqual([]);
+  },
+});
+
+async function expectHeading(page: Page, name: string): Promise<void> {
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+test.describe("Modo dev: rutas sin errores ni insights de Next.js", () => {
+  test("sin sesión: rutas públicas y redirección de las privadas a /login", async ({ page, consoleWatch }) => {
+    const publicPages = [
+      { path: "/login", heading: "Iniciar sesión" },
+      { path: "/register", heading: "Crear cuenta" },
+      { path: "/forgot-password", heading: "Recuperar contraseña" },
+      { path: "/reset-password", heading: "Elige una nueva contraseña" },
+    ];
+    for (const { path, heading } of publicPages) {
+      await page.goto(path);
+      await expectHeading(page, heading);
+      await consoleWatch.settle();
+    }
+
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/login$/);
+    await consoleWatch.settle();
+
+    for (const { path } of PRIVATE_PAGES) {
+      await page.goto(path);
+      // `next` se conserva salvo para el destino por defecto (/dashboard).
+      const next = path === "/dashboard" ? null : path;
+      await expect(page).toHaveURL((url) => url.pathname === "/login" && url.searchParams.get("next") === next);
+      await consoleWatch.settle();
+    }
+
+    // Navegación cliente entre pantallas públicas.
+    await page.goto("/login");
+    await page.getByRole("link", { name: "Regístrate" }).click();
+    await expect(page).toHaveURL(/\/register$/);
+    await expectHeading(page, "Crear cuenta");
+    await consoleWatch.settle();
+  });
+
+  test("con sesión: navegación directa y cliente entre las rutas privadas", async ({ page, consoleWatch }) => {
+    const account = await createConfirmedAccount("dev-routes");
+
+    // Login (Server Action + redirección a /dashboard).
+    await loginAs(page, account);
+    await consoleWatch.settle();
+
+    // Navegación cliente desde la barra lateral, en ambos sentidos.
+    const sidebar = page.getByRole("navigation", { name: "Navegación principal" });
+    for (const { path, heading, link } of [...PRIVATE_PAGES.slice(1), ...PRIVATE_PAGES.slice(0, -1).reverse()]) {
+      await sidebar.getByRole("link", { name: link }).click();
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
+      await expectHeading(page, heading);
+      await consoleWatch.settle();
+    }
+
+    // Navegación directa (carga completa) a cada ruta privada.
+    for (const { path, heading } of PRIVATE_PAGES) {
+      await page.goto(path);
+      await expectHeading(page, heading);
+      await consoleWatch.settle();
+    }
+
+    // Rutas que dependen de la sesión: `/` y las de invitado redirigen al dashboard;
+    // /reset-password con sesión muestra el formulario.
+    for (const path of ["/", "/login", "/register"]) {
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/dashboard$/);
+      await expectHeading(page, "Dashboard");
+      await consoleWatch.settle();
+    }
+    await page.goto("/reset-password");
+    await expect(page.getByLabel("Nueva contraseña", { exact: true }).filter({ visible: true })).toBeVisible();
+    await consoleWatch.settle();
+
+    // Cierre de sesión (Route Handler + redirección a /login).
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "Cerrar sesión" }).first().click();
+    await expect(page).toHaveURL(/\/login\?notice=signed-out$/);
+    await consoleWatch.settle();
+  });
+});

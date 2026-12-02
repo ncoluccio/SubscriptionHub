@@ -128,10 +128,11 @@ Probar la autenticación a mano (con `.env.local` apuntando al Supabase local):
 | `npm run test:db` | Tests de esquema con pgTAP (`supabase test db`) contra el Supabase local |
 | `npm run db:types` | Regenera `src/types/database.ts` desde el esquema del Supabase local |
 | `npm run test:e2e` | E2E con Playwright (Chromium) contra el Supabase **local** (con Mailpit); compila y arranca la app; requiere `.env.test.local` |
+| `npm run test:dev` | Comprobación del modo dev: recorre las rutas con y sin sesión contra `next dev` (puerto 3100) y falla si Next.js registra errores o insights (p. ej. «Instant») en el log del servidor o en la consola del navegador; mismos requisitos que `test:e2e`. Puede ejecutarse con `npm run dev` en marcha |
 
 La primera vez, instala el navegador de Playwright: `npx playwright install chromium`.
 
-CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) en cada push a `develop`/`main` y en cada pull request hacia ellas, con tres jobs obligatorios: `quality` (lint, typecheck, format:check, test, test:coverage, build), `integration` (Supabase local en el runner: migraciones y seed desde cero, linter de BD, pgTAP, tipos al día y `test:integration`) y `e2e` (Supabase local con Mailpit en el runner y `test:e2e`). No usa secretos (detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §8).
+CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) en cada push a `develop`/`main` y en cada pull request hacia ellas, con tres jobs obligatorios: `quality` (lint, typecheck, format:check, test, test:coverage, build), `integration` (Supabase local en el runner: migraciones y seed desde cero, linter de BD, pgTAP, tipos al día y `test:integration`) y `e2e` (Supabase local con Mailpit en el runner, `test:e2e` y `test:dev`). No usa secretos (detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §8).
 
 ## Pruebas y entornos
 
@@ -166,6 +167,7 @@ Las claves del Supabase local son de demostración, pero no se versionan: cada u
 ```bash
 npx playwright install chromium        # la primera vez
 npm run test:e2e                       # compila y arranca la app con NODE_ENV=test contra el Supabase local
+npm run test:dev                       # next dev (puerto 3100) sin errores ni insights de Next.js en ninguna ruta
 ```
 
 `npm run test` y `npm run test:coverage` no necesitan Supabase.

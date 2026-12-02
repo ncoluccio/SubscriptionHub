@@ -151,6 +151,13 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Tests E2E
         run: npm run test:e2e
+      # Issue #9: la validación de navegación instantánea de Cache Components («Instant») y
+      # otros insights de Next.js solo existen en `next dev`; los E2E corren contra el build
+      # de producción y no los ven. Recorre las rutas con y sin sesión contra `next dev`
+      # (mismo Supabase local) y falla si el log del servidor o la consola del navegador
+      # registran errores o insights.
+      - name: Comprobación del modo dev (next dev sin errores ni insights de Next.js)
+        run: npm run test:dev
       - name: Publicar informe de Playwright
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -158,6 +165,14 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+      - name: Publicar informe de la comprobación del modo dev
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-dev
+          path: playwright-report-dev/
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Parar Supabase local
         if: ${{ always() }}
         run: npx supabase stop --no-backup

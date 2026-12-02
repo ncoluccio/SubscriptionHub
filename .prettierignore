@@ -5,6 +5,7 @@ out/
 build/
 coverage/
 playwright-report/
+playwright-report-dev/
 test-results/
 blob-report/
 next-env.d.ts
