@@ -23,6 +23,7 @@ coverage/
 playwright-report/
 test-results/
 blob-report/
+test-logs/
 playwright/.cache/
 playwright/.auth/
 

@@ -2,14 +2,14 @@
 
 Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md). Una etapa se cierra solo cuando todas sus tareas tienen `PASS` y se cumplen sus criterios de aceptación. Las comprobaciones de cada etapa están en [TESTING_GUIDELINES.md §2](TESTING_GUIDELINES.md).
 
-**Ramas** (estrategia completa en [CLAUDE.md](../CLAUDE.md), «Estrategia de ramas»): a partir de la etapa 1, cada etapa se desarrolla en su propia rama `feature/<NN>-<slug>`, creada desde `develop` por el Orchestrator; las correcciones independientes usan `fix/<slug>`. Develop y Testing trabajan en esa misma rama. Tras `PASS` en todas las tareas y superar los Quality Gates ([TESTING_GUIDELINES.md §2.2](TESTING_GUIDELINES.md)), el Orchestrator integra la rama en `develop` con `git merge --no-ff`. La integración de `develop` en `main` solo se hace con autorización explícita del usuario (prevista antes de la publicación, etapa 10). Sin force push y sin secretos ni `.env.local` versionados.
+**Ramas** (estrategia completa en [CLAUDE.md](../CLAUDE.md), «Estrategia de ramas»): a partir de la etapa 1, cada etapa se desarrolla en su propia rama `feature/<NN>-<slug>`, creada desde `develop` por el Orchestrator; las correcciones independientes usan `fix/<slug>`. Develop y Testing trabajan en esa misma rama. Tras `PASS` en todas las tareas y superar los Quality Gates ([TESTING_GUIDELINES.md §2.2](TESTING_GUIDELINES.md)), el Orchestrator integra la rama en `develop` mediante un PR de GitHub ligado a su issue, con la CI en verde (las etapas 1 y 2 se integraron antes con `git merge --no-ff` local y PR respectivamente). La integración de `develop` en `main` solo se hace con autorización explícita del usuario (prevista antes de la publicación, etapa 10). Sin force push y sin secretos ni `.env.local` versionados.
 
 | # | Etapa | Estado |
 |---|---|---|
 | 0 | Configuración multiagente | Completada |
 | 1 | Inicialización técnica | Completada |
 | 2 | Base de datos y seguridad | Completada |
-| 3 | Autenticación | Pendiente |
+| 3 | Autenticación | Completada |
 | 4 | Categorías | Pendiente |
 | 5 | Suscripciones | Pendiente |
 | 6 | Pagos | Pendiente |
@@ -42,7 +42,7 @@ Criterios de aceptación:
 
 **Objetivo**: proyecto Next.js funcional con todas las herramientas configuradas.
 
-**Rama**: `feature/01-project-setup` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
+**Rama**: `feature/01-project-setup` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
 
 Tareas: crear app Next.js (App Router, TypeScript strict, Tailwind, ESLint, `src/`); inicializar shadcn/ui; instalar Lucide, Recharts, Zod, `@supabase/ssr`, `@supabase/supabase-js`, `next-themes`; configurar Vitest (con `@vitest/coverage-v8`, umbral 90 % de líneas en `src/lib/domain/`) y Playwright; configurar Prettier; scripts `dev`, `build`, `start`, `lint`, `typecheck`, `format`, `format:check`, `test`, `test:coverage`, `test:integration`, `test:e2e` (ARCHITECTURE §8); `ci.yml`; estructura de carpetas de ARCHITECTURE §2; página inicial placeholder en español.
 
@@ -58,7 +58,7 @@ Criterios de aceptación:
 
 **Objetivo**: Supabase local, esquema, RLS, tipos y clientes Supabase, seed e integración en CI (RNF-02, RNF-06, RN-05, RN-09, RN-11, RN-12, RN-13; decisiones D1–D15 en ARCHITECTURE §9.6).
 
-**Rama**: `feature/02-database-security` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
+**Rama**: `feature/02-database-security` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
 
 Tareas: Supabase CLI como `devDependency` y `supabase/config.jsonc` (ARCHITECTURE §9.1); migración con enums, tablas, índices, checks, FK compuestas, trigger `updated_at`, privilegios y políticas RLS (ARCHITECTURE §3); tipos generados `database.ts` (`npm run db:types`) y clientes Supabase servidor/navegador tipados; seed reproducible solo local; guardia con identificación explícita del entorno de pruebas; tests de integración (integridad y seguridad) y pgTAP; CI con integración obligatoria sobre Supabase local; documentación.
 
@@ -79,20 +79,20 @@ Criterios de aceptación:
 
 **Objetivo**: registro, login, logout y protección de rutas (RF-01).
 
-**Rama**: `feature/03-authentication` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
+**Rama**: `feature/03-authentication` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
 
 Criterios de aceptación:
-- [ ] Registro, login y logout funcionan con mensajes en español.
-- [ ] Rutas protegidas redirigen a `/login` sin sesión; `/login` y `/register` redirigen a `/dashboard` con sesión.
-- [ ] La sesión persiste al recargar.
-- [ ] Esquemas de auth validados con Zod y testeados.
-- [ ] E2E de autenticación pasa.
+- [x] Registro, login y logout funcionan con mensajes en español.
+- [x] Rutas protegidas redirigen a `/login` sin sesión; `/login` y `/register` redirigen a `/dashboard` con sesión.
+- [x] La sesión persiste al recargar.
+- [x] Esquemas de auth validados con Zod y testeados.
+- [x] E2E de autenticación pasa.
 
 ## Etapa 4 — Categorías
 
 **Objetivo**: CRUD de categorías (RF-02, RN-11, D2).
 
-**Rama**: `feature/04-categories` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
+**Rama**: `feature/04-categories` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
 
 Criterios de aceptación:
 - [ ] Crear, listar, editar y eliminar con confirmación.
@@ -105,7 +105,7 @@ Criterios de aceptación:
 
 **Objetivo**: CRUD, estados, periodicidades, búsqueda y filtros (RF-03, RF-06, RN-01, RN-04, RN-05, RN-06, RN-07, RN-08, RN-09, RN-13).
 
-**Rama**: `feature/05-subscriptions` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
+**Rama**: `feature/05-subscriptions` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
 
 Criterios de aceptación:
 - [ ] CRUD completo con validación en cliente y servidor; importes en EUR (RN-13) convertidos a céntimos enteros en el dominio (RN-04).
@@ -122,7 +122,7 @@ Criterios de aceptación:
 
 **Objetivo**: registro manual e historial (RF-04, RN-10).
 
-**Rama**: `feature/06-payments` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
+**Rama**: `feature/06-payments` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
 
 Criterios de aceptación:
 - [ ] Registrar pago con importe por defecto de la suscripción y la renovación a la que corresponde (`billing_period`); fecha futura rechazada; un segundo pago de la misma renovación se rechaza con un mensaje claro (D7).
@@ -134,7 +134,7 @@ Criterios de aceptación:
 
 **Objetivo**: métricas, próximas renovaciones y gráfico (RF-05, RN-01, RN-02, RN-03, RN-04, RN-07, RN-08).
 
-**Rama**: `feature/07-dashboard` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
+**Rama**: `feature/07-dashboard` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
 
 Criterios de aceptación:
 - [ ] Gasto mensual y anual correctos según RN-01–RN-04 (verificado con datos conocidos en E2E; p. ej. tres suscripciones de 10,00 € trimestral → 120,00 €/año y 10,00 €/mes).
@@ -148,7 +148,7 @@ Criterios de aceptación:
 
 **Objetivo**: pulido de UX (RF-07, RNF-03).
 
-**Rama**: `feature/08-user-experience` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
+**Rama**: `feature/08-user-experience` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
 
 Criterios de aceptación:
 - [ ] Responsive sin desbordamiento horizontal a 375 px en todas las pantallas.
@@ -161,7 +161,7 @@ Criterios de aceptación:
 
 **Objetivo**: verificación integral antes de publicar.
 
-**Rama**: `feature/09-qa-security` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
+**Rama**: `feature/09-qa-security` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
 
 Criterios de aceptación:
 - [ ] Suite completa (`test`, `test:integration`, `test:e2e`) en verde; cobertura de dominio ≥ 90 % según `npm run test:coverage`.
@@ -174,7 +174,7 @@ Criterios de aceptación:
 
 **Objetivo**: producción pública (RNF-07, RNF-08). Requiere autorización del usuario para acciones en GitHub, Supabase y Vercel.
 
-**Rama**: `feature/10-deployment` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates). Antes de desplegar, la integración de `develop` en `main` (rama de producción) se hace solo con autorización explícita del usuario.
+**Rama**: `feature/10-deployment` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates). Antes de desplegar, la integración de `develop` en `main` (rama de producción) se hace solo con autorización explícita del usuario.
 
 Criterios de aceptación:
 - [ ] Repositorio en GitHub con código y archivos de agentes, sin secretos.
@@ -186,7 +186,7 @@ Criterios de aceptación:
 
 **Objetivo**: documentación final para la entrevista.
 
-**Rama**: `feature/11-delivery` (desde `develop`; se integra en `develop` con `git merge --no-ff` tras PASS y Quality Gates).
+**Rama**: `feature/11-delivery` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
 
 Criterios de aceptación:
 - [ ] README con descripción, URL de producción, stack, instalación local, variables, scripts, pruebas y arquitectura multiagente.

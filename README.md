@@ -42,7 +42,7 @@ Cada tarea sigue el ciclo Develop → Testing; ante FAIL, el Orchestrator devuel
 
 1. El Orchestrator crea la rama `feature/*` o `fix/*` desde `develop`.
 2. Develop implementa en esa rama (nunca sobre `main` ni `develop`); Testing revisa la misma rama. Ante FAIL, la corrección se hace en la misma rama.
-3. Tras PASS y superar los Quality Gates (comprobaciones obligatorias de la etapa en verde, diff de Testing limitado a rutas permitidas y sin secretos), el Orchestrator hace commit e integra la rama en `develop` con `git merge --no-ff`.
+3. Tras PASS y superar los Quality Gates (comprobaciones obligatorias de la etapa en verde, diff de Testing limitado a rutas permitidas y sin secretos), el Orchestrator hace commit, sube la rama y la integra en `develop` mediante un PR ligado a la issue de la etapa, con la CI en verde y merge commit; después cierra la issue. Sin líneas de atribución a herramientas de IA en commits, PRs ni issues.
 4. `develop` se integra en `main` solo con autorización explícita del usuario.
 
 Los subagentes no crean ramas ni hacen commits ni merges: lo gestiona el Orchestrator. Commits en formato Conventional Commits, sin force push y sin versionar secretos ni `.env.local`. `push` y cambios en servicios externos requieren autorización explícita del usuario. Detalle en [CLAUDE.md](CLAUDE.md) y [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md).
@@ -62,13 +62,13 @@ Requisitos: Node.js 24 o superior, npm y Docker (Docker Desktop en Windows/macOS
 
 ```bash
 npm install                      # o npm ci con el lockfile (incluye la CLI de Supabase)
-npx supabase start               # Supabase local: Postgres, Auth, API y Studio (aplica migraciones y seed)
+npx supabase start               # Supabase local: Postgres, Auth, API, Studio y Mailpit (aplica migraciones y seed)
 npx supabase status -o env       # muestra API_URL y PUBLISHABLE_KEY del Supabase local
 cp .env.example .env.local       # DESARROLLO: NEXT_PUBLIC_SUPABASE_URL=API_URL y NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY
 npm run dev                      # http://localhost:3000
 ```
 
-Studio local: http://127.0.0.1:54323. Para parar el entorno: `npx supabase stop`.
+Studio local: http://127.0.0.1:54323. Mailpit (correos de confirmación y recuperación del Supabase local): http://127.0.0.1:54324. Para parar el entorno: `npx supabase stop`. Si cambia `supabase/config.jsonc` (p. ej. la configuración de Auth o las plantillas de correo), hay que reiniciar: `npx supabase stop && npx supabase start`.
 
 Build y arranque de producción en local:
 
@@ -89,7 +89,29 @@ npm run start                    # http://localhost:3000
 | `ana@example.test` | `subscriptionhub-demo` |
 | `bruno@example.test` | `subscriptionhub-demo` |
 
-En local la confirmación de email está desactivada (`supabase/config.jsonc`).
+Las cuentas del seed ya están confirmadas. Las nuevas necesitan confirmar el correo: en local la confirmación está **activada**, como en producción (`supabase/config.jsonc`), y el correo llega a Mailpit.
+
+### Autenticación
+
+Supabase Auth (email y contraseña) con `@supabase/ssr`: la sesión se guarda en cookies, el proxy de Next.js (`src/proxy.ts`) la renueva en cada petición y las páginas privadas, el layout autenticado y las Server Actions vuelven a verificar la identidad en el servidor con `getUser()`. Detalle (flujos, sesión, protección de rutas, configuración de producción y limitaciones) en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §4.
+
+| Ruta | Acceso |
+|---|---|
+| `/login`, `/register` | Públicas; con sesión redirigen a `/dashboard` |
+| `/forgot-password` | Pública (solicitud del correo de recuperación) |
+| `/reset-password` | Pública; el formulario solo aparece con la sesión de recuperación abierta por el enlace del correo |
+| `/auth/confirm` | Callback de los enlaces de correo (`token_hash` + `verifyOtp`) |
+| `/auth/signout` | Cierre de sesión (`POST`) |
+| `/` | Redirige a `/dashboard` o `/login` según la sesión |
+| `/dashboard`, `/subscriptions`, `/categories`, `/payments` | Privadas (sin sesión → `/login?next=…`); las tres últimas son páginas provisionales |
+
+Probar la autenticación a mano (con `.env.local` apuntando al Supabase local):
+
+1. `npm run dev` y abrir http://localhost:3000 → redirige a `/login`.
+2. Iniciar sesión con `ana@example.test` / `subscriptionhub-demo` → `/dashboard`. Recargar: la sesión se mantiene. "Cerrar sesión" (barra lateral o menú de usuario) → `/login`.
+3. Registro: `/register` con un email nuevo → mensaje "Te hemos enviado un correo de confirmación". Abrir Mailpit (http://127.0.0.1:54324), abrir el correo "Confirma tu cuenta de SubscriptionHub" y pulsar el enlace → `/dashboard` con la sesión iniciada. Antes de confirmar, el login responde "Debes confirmar tu correo electrónico…".
+4. Recuperación: `/forgot-password` → correo "Restablece tu contraseña de SubscriptionHub" en Mailpit → enlace → `/reset-password` → nueva contraseña → `/login` con aviso de éxito. Un enlace ya usado o inventado lleva a `/forgot-password` con "El enlace no es válido…".
+5. Protección: sin sesión, `/subscriptions` → `/login?next=%2Fsubscriptions` (tras el login vuelve allí); `/login?next=//evil.com` → tras el login, `/dashboard`.
 
 ## Scripts
 
@@ -101,15 +123,15 @@ En local la confirmación de email está desactivada (`supabase/config.jsonc`).
 | `npm run typecheck` | Genera los tipos de rutas de Next.js y ejecuta `tsc --noEmit` |
 | `npm run format` / `npm run format:check` | Prettier: formatea / comprueba el formato |
 | `npm run test` | Tests unitarios (Vitest, `tests/unit/`); sin red ni credenciales |
-| `npm run test:coverage` | Unitarios con cobertura; umbral 90 % de líneas en `src/lib/domain/` |
+| `npm run test:coverage` | Unitarios con cobertura; umbral 90 % de líneas en `src/lib/domain/` y en los módulos puros de autenticación (`src/features/auth/{schemas,routes,errors}.ts`, `src/lib/site-url.ts`) |
 | `npm run test:integration` | Tests de integración (integridad y RLS) contra el Supabase **local** de pruebas; requiere `.env.test.local` |
 | `npm run test:db` | Tests de esquema con pgTAP (`supabase test db`) contra el Supabase local |
 | `npm run db:types` | Regenera `src/types/database.ts` desde el esquema del Supabase local |
-| `npm run test:e2e` | E2E con Playwright (Chromium); compila y arranca la app |
+| `npm run test:e2e` | E2E con Playwright (Chromium) contra el Supabase **local** (con Mailpit); compila y arranca la app; requiere `.env.test.local` |
 
 La primera vez, instala el navegador de Playwright: `npx playwright install chromium`.
 
-CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) en cada push a `develop`/`main` y en cada pull request hacia ellas, con tres jobs obligatorios: `quality` (lint, typecheck, format:check, test, test:coverage, build), `integration` (Supabase local en el runner: migraciones y seed desde cero, linter de BD, pgTAP, tipos al día y `test:integration`) y `e2e`. No usa secretos (detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §8).
+CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) en cada push a `develop`/`main` y en cada pull request hacia ellas, con tres jobs obligatorios: `quality` (lint, typecheck, format:check, test, test:coverage, build), `integration` (Supabase local en el runner: migraciones y seed desde cero, linter de BD, pgTAP, tipos al día y `test:integration`) y `e2e` (Supabase local con Mailpit en el runner y `test:e2e`). No usa secretos (detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §8).
 
 ## Pruebas y entornos
 
@@ -125,8 +147,8 @@ Desarrollo, pruebas y producción están separados:
 - `npm run test:integration` y `npm run test:e2e` cargan explícitamente `.env.test.local` y **nunca** `.env.local`. El servidor de la app que arranca Playwright se ejecuta con `NODE_ENV=test`, con lo que Next.js tampoco carga `.env.local`.
 - Una guardia (`tests/helpers/test-env.ts`) aborta las pruebas con BD si faltan variables, si no está la marca `SUPABASE_ENV=test`, si la URL no es válida, si coincide con la referencia de producción declarada en `SUPABASE_PRODUCTION_PROJECT_REF` o si el destino no está identificado como de pruebas: solo se acepta el Supabase local o un proyecto remoto cuya ref figure en `SUPABASE_TEST_PROJECT_REF`.
 - Sin `.env.test.local`, `npm run test:integration` falla con un mensaje que explica qué configurar (nunca da un éxito simulado).
-- Las pruebas solo usan la clave publicable: crean sus propios usuarios (`signUp`) con email único y no dependen del seed. Nunca `service_role`.
-- Limpieza: cada test borra sus datos con su propio cliente, y `npm run test:integration` borra al inicio y al final las cuentas de prueba de la suite (solo emails con la forma exacta `shub-it-<etiqueta>+<marca>@example.test`, etiqueta y marca en minúsculas, dígitos y guiones) con `supabase db query` de la CLI, **solo** contra el Supabase local y solo si es el mismo stack que usa la CLI (mismo puerto que el `API_URL` de `npx supabase status`); nunca toca las cuentas del seed ni otras. Con un destino no local, con otro stack local (otro puerto) o si no puede determinarlo, no borra nada y lo indica, sin hacer fallar la suite. `npx supabase db reset` también elimina cualquier cuenta residual.
+- Las pruebas solo usan la clave publicable: crean sus propios usuarios (`signUp`) con email único, los confirman con el enlace real del correo que reciben en Mailpit (`verifyOtp`) y no dependen del seed. Nunca `service_role`. Los tests de autenticación (integración y E2E) necesitan el Mailpit del Supabase local (`MAILPIT_URL`, por defecto `http://127.0.0.1:54324`; solo se acepta una dirección local).
+- Limpieza: cada test borra sus datos con su propio cliente, y `npm run test:integration` y `npm run test:e2e` borran al inicio y al final las cuentas de prueba de la suite (solo emails con la forma exacta `shub-it-<etiqueta>+<marca>@example.test`, etiqueta y marca en minúsculas, dígitos y guiones) con `supabase db query` de la CLI, **solo** contra el Supabase local y solo si es el mismo stack que usa la CLI (mismo puerto que el `API_URL` de `npx supabase status`); nunca toca las cuentas del seed ni otras. Con un destino no local, con otro stack local (otro puerto) o si no puede determinarlo, no borra nada y lo indica, sin hacer fallar la suite. `npx supabase db reset` también elimina cualquier cuenta residual.
 
 Configuración de las pruebas con BD:
 
@@ -141,8 +163,13 @@ npm run test:db
 
 Las claves del Supabase local son de demostración, pero no se versionan: cada uno las obtiene con `npx supabase status -o env` (copia solo `API_URL` y `PUBLISHABLE_KEY`; nunca `SECRET_KEY` ni `SERVICE_ROLE_KEY`).
 
-`npm run test`, `npm run test:coverage` y los E2E actuales (página inicial) no necesitan Supabase.
+```bash
+npx playwright install chromium        # la primera vez
+npm run test:e2e                       # compila y arranca la app con NODE_ENV=test contra el Supabase local
+```
+
+`npm run test` y `npm run test:coverage` no necesitan Supabase.
 
 ## Seguridad
 
-Los secretos no se versionan: `.env*` está ignorado salvo las plantillas `.env.example` y `.env.test.example` (sin valores reales); `.env.local` y `.env.test.local` nunca se suben. La aplicación solo usa la clave publicable de Supabase, protegida por Row Level Security (políticas por operación en las tres tablas, `anon` sin privilegios); no se usa `service_role` en la aplicación, los tests, el seed ni la CI.
+Los secretos no se versionan: `.env*` está ignorado salvo las plantillas `.env.example` y `.env.test.example` (sin valores reales); `.env.local` y `.env.test.local` nunca se suben. La aplicación solo usa la clave publicable de Supabase, protegida por Row Level Security (políticas por operación en las tres tablas, `anon` sin privilegios); no se usa `service_role` en la aplicación, los tests, el seed ni la CI. Las contraseñas solo las guarda Supabase Auth (cifradas); la sesión vive en cookies gestionadas por `@supabase/ssr` (nada en `localStorage`), las rutas privadas se sirven con `Cache-Control: private, no-store` y los destinos de redirección tras el login se limitan a una lista blanca de rutas internas.

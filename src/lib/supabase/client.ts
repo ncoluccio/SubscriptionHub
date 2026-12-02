@@ -2,6 +2,7 @@ import { createBrowserClient } from "@supabase/ssr";
 
 import type { Database } from "@/types/database";
 
+import { getSessionCookieOptions } from "./cookie-options";
 import { getSupabasePublicEnv } from "./env";
 
 /**
@@ -10,5 +11,5 @@ import { getSupabasePublicEnv } from "./env";
  */
 export function createClient() {
   const { url, publishableKey } = getSupabasePublicEnv();
-  return createBrowserClient<Database>(url, publishableKey);
+  return createBrowserClient<Database>(url, publishableKey, { cookieOptions: getSessionCookieOptions() });
 }

@@ -184,3 +184,34 @@ Resultado: PASS (sin hallazgos).
 Comandos: verificaciones Git (`git rev-parse main` = `04cda6f`) → OK; hash de `.env.test.local` → idéntico al inicio y al final; `npm ci` → 0 vulnerabilidades; lint/format:check/typecheck → exit 0; `npm run test` → 9 archivos, 141/141; `test:coverage` → 141/141, exit 0; `db reset` + `test:db` → 34 PASS; `test:integration` con 12 cuentas sonda → 133/133, solo se borra la exacta; con puerto 55321 → limpieza omitida con aviso (tests fallan por no haber API, esperado); con `localhost:54321` → 133/133 y limpieza; dos ejecuciones sin reset → 133/133, conteo final 2/8/13/13; `test:e2e` → 2 passed; `build` → OK; búsqueda de secretos en diff y logs → OK.
 Informe: docs/test-reports/etapa-02-test-users-cleanup-iter-1.md
 Notas: Testing actualizó `tests/unit/integration-global-setup.test.ts` (2 tests adaptados y 2 casos nuevos: puerto distinto y `status` con claves en la salida). Verificación del Orchestrator: comparación de hashes → Testing solo modificó su test y añadió su informe.
+
+## Etapa 3 — Autenticación
+
+### 2026-12-02 · Orchestrator · Preparación
+Comandos: `git status` → limpio; `develop` = `origin/develop` = `781bcdf` (etapa 2 + issue #3); última CI de `develop` → success; `supabase status` → API, Mailpit y BD locales activos; migración, RLS y tipos presentes; issues abiertas → ninguna. Issue #6 «Etapa 3 — Autenticación» creada; `git switch -c feature/03-authentication develop` → OK. El Orchestrator actualizó `CLAUDE.md` y `docs/ROADMAP.md`: integración en `develop` mediante PR ligado a issue con CI en verde y merge commit; sin atribución a IA.
+Notas: decisiones A1–A7 (confirmación de correo activada en el Supabase local con Mailpit; flujo `token_hash` + `/auth/confirm`; rutas privadas sin caché; cobertura de los módulos puros de auth; E2E obligatorio en CI con Supabase local; renovación verificada de forma real; documentación).
+
+### 2026-12-02 · Etapa 3 · Tarea 3.1 · Develop · Iteración 1 · Rama `feature/03-authentication`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: `npm ci` → 0 vulnerabilidades; `supabase stop/start` + `db reset` → OK; lint/format:check/typecheck → OK; `npm run test` → 14 archivos, 290/0; `test:coverage` → 100 % líneas (104/104); `test:db` → 34 PASS; `db lint` → sin errores; `db:types` → sin cambios de contenido; `test:integration` ×2 sin reset → 6 archivos, 155/0, conteos 2/8/13/13; `test:e2e` → 35/0/0 flaky (5 ejecuciones); `build` → OK; curl contra `next start` → redirecciones, `next` malicioso → `/dashboard`, `cache-control: private, no-store`, logout 303 y 403 con Origin ajeno; búsqueda de secretos y contraseñas/`token_hash` en logs e informe de Playwright → 0.
+Notas: `proxy.ts` de Next 16 con `getUser()`; `requireUser` en layout y páginas privadas; logout como Route Handler POST con recarga completa (por `<Activity>` de Cache Components); lista blanca de `next`; plantillas de correo `token_hash`; dependencias `@base-ui/react` y `class-variance-authority` (estilo shadcn `base-nova`).
+
+### 2026-12-02 · Etapa 3 · Tarea 3.1 · Testing · Iteración 1 · Rama `feature/03-authentication`
+Resultado: FAIL (H1 bloqueante, H2 mayor, H3–H6 menores).
+Comandos: verificaciones Git → OK; `npm ci` → 0 vulnerabilidades; lint/format:check/typecheck → OK; `npm run test` → 290/0 (342/0 con el test de Testing); `test:coverage` → 100 %; `test:db` → 34 PASS; `test:integration` ×2 → 155/0; `test:e2e` ×2 → 35/0/0 con 90 y 93 errores `Date.now()` en el log del servidor; con la regresión de Testing → 35 passed, 1 failed (H1); `build` → OK; bundle/HTML sin claves secretas; 29 variantes de open redirect, bypass del proxy, cookies manipuladas y CSRF de logout → bloqueados.
+Informe: docs/test-reports/etapa-03-authentication-iter-1.md
+Notas: H1 el registro revelaba emails existentes (`user_already_exists` y 429); H2 error `Date.now()` en cada render autenticado; H3 cookies sin `Secure`/`HttpOnly`; H4 `/reset-password` con cualquier sesión; H5 logout `scope: local`; H6 `NEXT_PUBLIC_SITE_URL` sin aviso en producción. Tests añadidos: `tests/e2e/testing-regressions.spec.ts`, `tests/unit/testing-auth-redirects.test.ts`. Verificación del Orchestrator: comparación de hashes → Testing solo añadió sus tests y su informe.
+
+### 2026-12-02 · Etapa 3 · Tarea 3.1 · Develop · Iteración 2 · Rama `feature/03-authentication`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: `npm ci` → 636 paquetes, 0 vulnerabilidades; `db reset` → OK; lint/format:check/typecheck → OK; `npm run test` → 17 archivos, 387/0; `test:coverage` → 100 % (146/146 statements, 119/119 líneas); `test:db` → 34 PASS; `test:integration` ×2 → 157/0, conteos 2/8/13/13; `test:e2e` ×2 → 36/0/0, log del servidor 0 errores; sin `await connection()` → 27 errores detectados, exit 1 (restaurado); `build` con y sin variables → OK; curl → cookie `Secure; SameSite=lax` con HTTPS, sin `Secure` con http.
+Notas: H1 `getRegisterOutcome` con respuesta neutra; H2 `await connection()` en `createClient`; H3 `cookieOptions` comunes (`HttpOnly` incompatible con `createBrowserClient`, documentado); H4/H5 documentados en §4.8; H6 aviso en producción; comprobación automática del log del servidor E2E. Orchestrator verificó que los tests de Testing seguían intactos.
+
+### 2026-12-02 · Etapa 3 · Tarea 3.1 · Testing · Iteración 2 · Rama `feature/03-authentication`
+Resultado: PASS (4 hallazgos menores).
+Comandos: verificaciones Git → OK; `npm ci` → 0 vulnerabilidades; `db reset` → OK; lint/format:check/typecheck → OK; `npm run test` → 17 archivos, 387/0; `test:coverage` → 100 % (statements 146/146, branches 119/119, functions 25/25, lines 119/119); `test:db` → 34 PASS; `test:integration` ×2 sin reset → 157/0, conteos 2/8/13/13; `test:e2e` ×3 → 36/0/0, 36/0/0 y 37/0/0 (con el test nuevo de Testing), log del servidor 0 errores; mutación sin `await connection()` → exit 1 con 94 errores (restaurado, `sha256sum -c` OK); `build` sin variables, con `NODE_ENV=test` y con HTTPS → OK; registro con 7 casos (nuevo, confirmado, pendiente, 429) → respuesta idéntica; cookies http/HTTPS, redirecciones, logout → correctos; YAML de CI → OK; actionlint → NO EJECUTADO (no instalado); CI en GitHub → pendiente del PR; secretos en diff, bundle y logs → 0.
+Informe: docs/test-reports/etapa-03-authentication-iter-2.md
+Notas: menores en issue #7: H7 canal de tiempo en el registro; H8 aviso de `NEXT_PUBLIC_SITE_URL` aparece 2 veces; H9 429 global sin rastro en el servidor; H10 error de limpieza oculto en el teardown E2E. Verificación del Orchestrator: comparación de hashes → Testing solo modificó su test de regresión y añadió su informe.
+
+### 2026-12-02 · Etapa 3 · Orchestrator · Cierre
+Resultado: tarea 3.1 en PASS; Quality Gates locales superados. `ROADMAP.md`: etapa 3 completada. Integración en `develop` mediante PR ligado a la issue #6 (ver entrada siguiente).
