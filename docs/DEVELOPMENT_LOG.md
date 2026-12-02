@@ -170,3 +170,17 @@ Resultado: tareas 2.1 y 2.2 en PASS; Quality Gates locales superados (lint, type
 Resultado: por decisión del usuario, las ramas se integran en `develop` mediante PR de GitHub ligado a una issue. El merge local no publicado `a0e1608` se deshizo (`git reset --hard origin/develop` en `develop` → `f88f238`; los commits siguen en `feature/02-database-security`).
 Comandos: `git push -u origin feature/02-database-security` → OK; issues #2 (etapa 2) y #3 (menores M1/M2) creadas; PR #4 `feature/02-database-security` → `develop` (`Closes #2`); CI run 46868231879 → "Lint, typecheck, formato, unitarios y build" ✓, "Integración (Supabase local)" ✓ (migración desde cero, `db lint` sin errores, pgTAP 34/34 PASS, `test:integration` 5 archivos y 133 tests passed, limpieza de cuentas inicio 0 / fin 8, sin claves en el log), "E2E (Playwright)" ✓.
 Notas: `ROADMAP.md` sin salvedad para la etapa 2. Pendiente menor: issue #3.
+
+### 2026-12-02 · Orchestrator · Rama `fix/test-users-cleanup-pattern` (issue #3)
+Comandos: `git switch -c fix/test-users-cleanup-pattern origin/develop` → OK (base `7492023`), a petición del usuario para resolver los menores M1/M2 de la issue #3.
+
+### 2026-12-02 · Etapa 2 · Tarea 2.3 · Develop · Iteración 1 · Rama `fix/test-users-cleanup-pattern`
+Resultado: LISTO PARA REVISIÓN (con conflicto previsto en 2 tests de Testing).
+Comandos: `npm ci` → 0 vulnerabilidades; lint/typecheck/format:check → OK; `npm run test` → 137/139 (fallan 2 de `integration-global-setup.test.ts`, que suponían borrar sin comprobar el destino); `test:coverage` → mismo fallo; `test:db` → 34 PASS; `test:integration` → 133/133 (4 ejecuciones); tests nuevos contra el helper anterior → 34 fallan; 5 cuentas sonda → solo se borra la del patrón exacto; destino local en otro puerto → limpieza omitida con aviso; `test:e2e` → 2 passed; `build` → OK.
+Notas: M1 patrón `^shub-it-[a-z0-9-]+\+[a-z0-9-]+@example\.test$` compartido por JS y SQL (constante); M2 comparación del `API_URL` de `supabase status -o json` con `NEXT_PUBLIC_SUPABASE_URL` antes de borrar; si no coincide o es indeterminado, no borra ni falla. Decisión del Orchestrator: el cambio de comportamiento es intencionado; Testing adapta sus 2 tests.
+
+### 2026-12-02 · Etapa 2 · Tarea 2.3 · Testing · Iteración 1 · Rama `fix/test-users-cleanup-pattern`
+Resultado: PASS (sin hallazgos).
+Comandos: verificaciones Git (`git rev-parse main` = `04cda6f`) → OK; hash de `.env.test.local` → idéntico al inicio y al final; `npm ci` → 0 vulnerabilidades; lint/format:check/typecheck → exit 0; `npm run test` → 9 archivos, 141/141; `test:coverage` → 141/141, exit 0; `db reset` + `test:db` → 34 PASS; `test:integration` con 12 cuentas sonda → 133/133, solo se borra la exacta; con puerto 55321 → limpieza omitida con aviso (tests fallan por no haber API, esperado); con `localhost:54321` → 133/133 y limpieza; dos ejecuciones sin reset → 133/133, conteo final 2/8/13/13; `test:e2e` → 2 passed; `build` → OK; búsqueda de secretos en diff y logs → OK.
+Informe: docs/test-reports/etapa-02-test-users-cleanup-iter-1.md
+Notas: Testing actualizó `tests/unit/integration-global-setup.test.ts` (2 tests adaptados y 2 casos nuevos: puerto distinto y `status` con claves en la salida). Verificación del Orchestrator: comparación de hashes → Testing solo modificó su test y añadió su informe.
