@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Eye, MoreHorizontal, Pause, Pencil, Play, Trash2 } from "lucide-react";
+import { Ban, Eye, History, MoreHorizontal, Pause, Pencil, Play, Receipt, Trash2 } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,10 @@ interface SubscriptionActionsMenuProps {
   dialogs: SubscriptionDialogs;
 }
 
-/** Menú de acciones de una suscripción del listado: ver, editar, cambiar estado y eliminar. */
+/**
+ * Menú de acciones de una suscripción del listado: ver, historial de pagos, registrar pago
+ * (solo activas), editar, cambiar estado y eliminar.
+ */
 export function SubscriptionActionsMenu({ subscription, dialogs }: SubscriptionActionsMenuProps) {
   return (
     <DropdownMenu>
@@ -40,6 +43,16 @@ export function SubscriptionActionsMenu({ subscription, dialogs }: SubscriptionA
           <Eye aria-hidden="true" />
           Ver detalle
         </DropdownMenuItem>
+        <DropdownMenuItem render={<Link href={`${subscriptionPath(subscription.id)}#historial`} />}>
+          <History aria-hidden="true" />
+          Ver historial
+        </DropdownMenuItem>
+        {subscription.status === "active" ? (
+          <DropdownMenuItem onClick={() => dialogs.openPayment(subscription)}>
+            <Receipt aria-hidden="true" />
+            Registrar pago
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem onClick={() => dialogs.openEdit(subscription)}>
           <Pencil aria-hidden="true" />
           Editar

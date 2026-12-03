@@ -3,6 +3,12 @@
  * anónimo, todos con la clave publicable y sus permisos reales. Tras cada operación se
  * relee el estado con el cliente propietario: no basta con el código de error ni con
  * un `data` vacío.
+ *
+ * Etapa 6 (D17, D18): `authenticated` solo tiene SELECT en `payments`; los pagos se
+ * registran con la función `register_subscription_payment` y no se pueden modificar ni
+ * eliminar, así que cualquier escritura directa en `payments` (propia o ajena) falla con
+ * 42501. Como los pagos no se pueden borrar, cada test crea datos nuevos y las
+ * comprobaciones de "solo filas propias" no asumen que no haya otras filas propias.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -13,14 +19,18 @@ import {
   countOwn,
   createAnonClient,
   createTestUser,
+  callRegisterPayment,
   deleteAllUserData,
+  deleteDeletableUserData,
   expectPgError,
+  expectRpcError,
   insertCategory,
   insertPayment,
   insertSubscription,
   paymentInput,
   PG,
   readById,
+  readSubscription,
   subscriptionInput,
   type TableName,
   type TestUser,
@@ -65,11 +75,15 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await deleteAllUserDataKeepingSession(ana);
-  await deleteAllUserDataKeepingSession(bruno);
+  await deleteDeletableUserData(ana);
+  await deleteDeletableUserData(bruno);
   anaCategory = await insertCategory(ana, { name: unique("Entretenimiento") });
-  anaSubscription = await insertSubscription(ana, { category_id: anaCategory.id, amount: 13.99 });
-  anaPayment = await insertPayment(ana, anaSubscription.id, { amount: 12.99 });
+  const created = await insertSubscription(ana, { category_id: anaCategory.id, amount: 13.99 });
+  anaPayment = await insertPayment(ana, created.id, { amount: 12.99 });
+  // El pago avanza la renovación: el estado de referencia es la fila tras registrarlo.
+  const current = await readSubscription(ana.client, created.id);
+  if (!current) throw new Error("No se pudo releer la suscripción de Ana");
+  anaSubscription = current;
   brunoCategory = await insertCategory(bruno, { name: unique("Música") });
   brunoSubscription = await insertSubscription(bruno, { category_id: brunoCategory.id });
 });
@@ -79,13 +93,6 @@ afterAll(async () => {
   await deleteAllUserData(bruno);
 });
 
-async function deleteAllUserDataKeepingSession(user: TestUser): Promise<void> {
-  for (const table of ["payments", "subscriptions", "categories"] as const) {
-    const { error } = await user.client.from(table).delete().eq("user_id", user.id);
-    if (error) throw new Error(`Limpieza de ${table} fallida: ${error.message}`);
-  }
-}
-
 describe("acceso a registros propios", () => {
   it.each(TABLES)("cada usuario ve solo sus propias filas de %s", async (table) => {
     const anaRows = await ana.client.from(table).select("id, user_id");
@@ -93,7 +100,9 @@ describe("acceso a registros propios", () => {
 
     expect(anaRows.error).toBeNull();
     expect(brunoRows.error).toBeNull();
-    expect(anaRows.data?.map((row) => row.user_id)).toEqual([ana.id]);
+    expect(anaRows.data?.length).toBeGreaterThan(0);
+    expect(anaRows.data?.every((row) => row.user_id === ana.id)).toBe(true);
+    expect(anaRows.data?.some((row) => row.id === anaRowId(table))).toBe(true);
     expect(brunoRows.data?.every((row) => row.user_id === bruno.id)).toBe(true);
     expect(brunoRows.data?.some((row) => row.id === anaRowId(table))).toBe(false);
   });
@@ -104,10 +113,19 @@ describe("acceso a registros propios", () => {
     expect(update.data).toHaveLength(1);
     expect(await readById(ana.client, "categories", anaCategory.id)).toMatchObject({ color: "#22c55e" });
 
-    const remove = await ana.client.from("payments").delete().eq("id", anaPayment.id).select();
+    const spare = await insertCategory(ana);
+    const remove = await ana.client.from("categories").delete().eq("id", spare.id).select();
     expect(remove.error).toBeNull();
     expect(remove.data).toHaveLength(1);
-    expect(await readById(ana.client, "payments", anaPayment.id)).toBeNull();
+    expect(await readById(ana.client, "categories", spare.id)).toBeNull();
+  });
+
+  it("los pagos propios se leen pero no se pueden modificar ni eliminar (D18, 42501)", async () => {
+    const update = await ana.client.from("payments").update({ amount: 1 }).eq("id", anaPayment.id).select();
+    expectPgError(update.error, PG.insufficientPrivilege);
+    const remove = await ana.client.from("payments").delete().eq("id", anaPayment.id).select();
+    expectPgError(remove.error, PG.insufficientPrivilege);
+    await expectAnaRowUnchanged("payments");
   });
 });
 
@@ -152,31 +170,37 @@ describe("otro usuario autenticado (Bruno) sobre datos de Ana", () => {
     await expectAnaRowUnchanged("subscriptions");
   });
 
-  it("no puede modificar pagos ajenos", async () => {
+  it("no puede modificar pagos ajenos (sin UPDATE en payments: 42501)", async () => {
     const { data, error } = await bruno.client
       .from("payments")
       .update({ amount: 0.01 })
       .eq("id", anaPayment.id)
       .select();
 
-    expect(error).toBeNull();
-    expect(data).toEqual([]);
+    expectPgError(error, PG.insufficientPrivilege);
+    expect(data).toBeNull();
     await expectAnaRowUnchanged("payments");
   });
 
-  it.each(["payments", "subscriptions", "categories"] as const)(
-    "no puede eliminar filas ajenas de %s",
-    async (table) => {
-      const { data, error } = await bruno.client.from(table).delete().eq("id", anaRowId(table)).select();
+  it("no puede eliminar pagos ajenos (sin DELETE en payments: 42501)", async () => {
+    const { error } = await bruno.client.from("payments").delete().eq("id", anaPayment.id).select();
 
-      expect(error).toBeNull();
-      expect(data).toEqual([]);
-      await expectAnaRowUnchanged(table);
-    },
-  );
+    expectPgError(error, PG.insufficientPrivilege);
+    await expectAnaRowUnchanged("payments");
+  });
+
+  it.each(["subscriptions", "categories"] as const)("no puede eliminar filas ajenas de %s", async (table) => {
+    const { data, error } = await bruno.client.from(table).delete().eq("id", anaRowId(table)).select();
+
+    expect(error).toBeNull();
+    expect(data).toEqual([]);
+    await expectAnaRowUnchanged(table);
+  });
 
   it("no puede eliminar en bloque los datos de otro usuario", async () => {
-    for (const table of ["payments", "subscriptions", "categories"] as const) {
+    const payments = await bruno.client.from("payments").delete().eq("user_id", ana.id);
+    expectPgError(payments.error, PG.insufficientPrivilege);
+    for (const table of ["subscriptions", "categories"] as const) {
       const { error } = await bruno.client.from(table).delete().eq("user_id", ana.id);
       expect(error).toBeNull();
     }
@@ -249,14 +273,31 @@ describe("otro usuario autenticado (Bruno) sobre datos de Ana", () => {
 
   it("no puede registrar un pago (con su propio user_id) en una suscripción de Ana", async () => {
     const before = await countOwn(ana, "payments");
+    const brunoBefore = await countOwn(bruno, "payments");
 
     const { error } = await bruno.client
       .from("payments")
-      .insert(paymentInput(anaSubscription.id, { billing_period: "2026-02-28" }));
+      .insert(paymentInput(anaSubscription.id, { billing_period: anaSubscription.next_billing_date }));
 
     expectPgError(error, PG.insufficientPrivilege);
     expect(await countOwn(ana, "payments")).toBe(before);
-    expect(await countOwn(bruno, "payments")).toBe(0);
+    expect(await countOwn(bruno, "payments")).toBe(brunoBefore);
+  });
+
+  it("no puede registrar con la función un pago de una suscripción de Ana ni avanzar su renovación", async () => {
+    const before = await countOwn(ana, "payments");
+
+    const { data, error } = await callRegisterPayment(bruno.client, {
+      subscriptionId: anaSubscription.id,
+      billingPeriod: anaSubscription.next_billing_date,
+      amount: 1,
+      paymentDate: "2026-03-01",
+    });
+
+    expectRpcError(error, "subscription_not_found");
+    expect(data).toBeNull();
+    expect(await countOwn(ana, "payments")).toBe(before);
+    await expectAnaRowUnchanged("subscriptions");
   });
 
   it("no puede mover su propio pago a una suscripción de Ana", async () => {

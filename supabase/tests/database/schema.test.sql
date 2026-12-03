@@ -7,7 +7,9 @@
 -- índices) y el borrado de una cuenta de auth.users con todos sus datos (D3). Desde
 -- la etapa 4, también las categorías predeterminadas (D16): la función SECURITY
 -- DEFINER del trigger (única excepción), sus privilegios y la reejecución idempotente
--- de la inicialización, que requiere privilegios de `postgres`.
+-- de la inicialización, que requiere privilegios de `postgres`. Desde la etapa 6, la
+-- segunda excepción (D17): `public.register_subscription_payment`, la única vía de
+-- escritura de pagos (detalle en payments_register.test.sql).
 -- Sin service_role.
 -- =============================================================================
 begin;
@@ -96,21 +98,25 @@ select is(
 -- Etapa 5: en subscriptions, INSERT y UPDATE solo por columnas (detalle en
 -- subscriptions_privileges.test.sql).
 select table_privs_are('public', 'subscriptions', 'authenticated', array['SELECT', 'DELETE']);
-select table_privs_are('public', 'payments', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
+-- Etapa 6 (D18): en payments, authenticated solo lee; los pagos se escriben con
+-- register_subscription_payment (detalle en payments_register.test.sql).
+select table_privs_are('public', 'payments', 'authenticated', array['SELECT']);
+-- D17 (etapa 6): la única función SECURITY DEFINER de public es register_subscription_payment.
 select is(
-  (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  (select array_agg(p.proname::text order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.prosecdef),
-  0::bigint,
-  'no hay funciones SECURITY DEFINER en public'
+  array['register_subscription_payment']::text[],
+  'la única función SECURITY DEFINER de public es register_subscription_payment (D17)'
 );
--- D16 (etapa 4): la ÚNICA función SECURITY DEFINER del proyecto es la del trigger de
--- categorías predeterminadas, en el esquema no expuesto `private`.
+-- D16 (etapa 4) y D17 (etapa 6): las DOS únicas funciones SECURITY DEFINER del proyecto son
+-- la del trigger de categorías predeterminadas (esquema no expuesto `private`) y la del
+-- registro de pagos.
 select is(
-  (select array_agg(n.nspname || '.' || p.proname order by p.proname) from pg_proc p
+  (select array_agg(n.nspname || '.' || p.proname order by n.nspname, p.proname) from pg_proc p
    join pg_namespace n on n.oid = p.pronamespace
    where n.nspname in ('public', 'private') and p.prosecdef),
-  array['private.handle_new_user_default_categories']::text[],
-  'la única función SECURITY DEFINER de public/private es private.handle_new_user_default_categories'
+  array['private.handle_new_user_default_categories', 'public.register_subscription_payment']::text[],
+  'las únicas funciones SECURITY DEFINER de public/private son las de D16 y D17'
 );
 select ok(
   (select proconfig @> array['search_path=""'] from pg_proc where oid = 'public.set_updated_at()'::regprocedure),
@@ -120,8 +126,8 @@ select ok(
 -- -----------------------------------------------------------------------------
 -- Categorías predeterminadas (D16, etapa 4): esquema private, funciones y trigger
 -- -----------------------------------------------------------------------------
-select functions_are('private', array['create_default_categories', 'handle_new_user_default_categories'],
-  'private solo contiene las funciones de categorías predeterminadas');
+select functions_are('private', array['add_billing_period', 'create_default_categories', 'handle_new_user_default_categories'],
+  'private solo contiene las funciones de categorías predeterminadas y el cálculo de la renovación (etapa 6)');
 select ok(
   (select bool_and(proconfig @> array['search_path=""']) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'private'),
@@ -259,6 +265,7 @@ insert into public.subscriptions (id, user_id, category_id, name, amount, billin
                                   billing_anchor_day, next_billing_date)
 values ('c3333333-0000-4000-8000-000000000002', 'c3333333-3333-4333-8333-333333333333',
         'c3333333-0000-4000-8000-000000000001', 'Pgtap', 10, 'monthly', '2026-01-31', 31, '2026-02-28');
+-- Pago insertado como postgres (los usuarios solo pueden registrarlo con la función, D18).
 insert into public.payments (user_id, subscription_id, amount, payment_date, billing_period)
 values ('c3333333-3333-4333-8333-333333333333', 'c3333333-0000-4000-8000-000000000002', 10, '2026-01-31', '2026-01-31');
 

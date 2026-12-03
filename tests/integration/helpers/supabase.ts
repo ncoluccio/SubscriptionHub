@@ -8,13 +8,19 @@
  *   datos previos (ni del seed) ni del orden de ejecución. El email sigue el patrón
  *   exclusivo de la suite (`shub-it-…@example.test`) para que el globalSetup pueda
  *   borrar las cuentas al terminar (solo en Supabase local, ver test-users-cleanup.ts).
+ * - Desde la etapa 6 los pagos solo se registran con la función
+ *   `register_subscription_payment` (RPC, D17) y no se pueden borrar (D18): `insertPayment`
+ *   usa la RPC y `deleteAllUserData` borra lo que el usuario puede borrar; los pagos y sus
+ *   suscripciones (y categorías) los elimina en cascada el borrado de la cuenta del
+ *   globalSetup.
  */
 import { randomUUID } from "node:crypto";
 
 import { createClient, type PostgrestError, type SupabaseClient } from "@supabase/supabase-js";
 import { expect } from "vitest";
 
-import type { Database, TablesInsert } from "@/types/database";
+import { compareIsoDates, todayInMadrid } from "@/lib/domain/dates";
+import type { Database, Tables, TablesInsert } from "@/types/database";
 
 import { deleteEmails, extractAuthLink, resolveMailpitUrl, waitForEmail } from "../../helpers/mailpit";
 import { resolveSupabaseTestEnv } from "../../helpers/test-env";
@@ -116,16 +122,47 @@ export async function createTestUser(prefix: string): Promise<TestUser> {
   return { id: signIn.data.user.id, email, client, loose, password };
 }
 
-/** Borra con el propio usuario todos sus datos, en orden (pagos → suscripciones → categorías). */
+/** Lista PostgREST `(a,b,c)` para el filtro `in`. */
+function inList(ids: readonly string[]): string {
+  return `(${ids.join(",")})`;
+}
+
+/**
+ * Borra con el propio usuario lo que puede borrar: las suscripciones SIN pagos y las
+ * categorías que no usa ninguna suscripción restante. Desde la etapa 6 los pagos no se
+ * pueden borrar (D18) y una suscripción con pagos tampoco (D3): esos datos los borra en
+ * cascada la limpieza de cuentas del globalSetup al terminar la suite.
+ */
+export async function deleteDeletableUserData(user: TestUser): Promise<void> {
+  const paid = await user.client.from("payments").select("subscription_id").eq("user_id", user.id);
+  if (paid.error) throw new Error(`Limpieza: no se pudieron leer los pagos: ${paid.error.message}`);
+  const keepSubscriptions = [...new Set(paid.data.map((row) => row.subscription_id))];
+  let subscriptions = user.client.from("subscriptions").delete().eq("user_id", user.id);
+  if (keepSubscriptions.length > 0) subscriptions = subscriptions.not("id", "in", inList(keepSubscriptions));
+  const removedSubscriptions = await subscriptions;
+  if (removedSubscriptions.error) {
+    throw new Error(`Limpieza de subscriptions fallida: ${removedSubscriptions.error.message}`);
+  }
+
+  const used = await user.client
+    .from("subscriptions")
+    .select("category_id")
+    .eq("user_id", user.id)
+    .not("category_id", "is", null);
+  if (used.error) throw new Error(`Limpieza: no se pudieron leer las categorías en uso: ${used.error.message}`);
+  const keepCategories = [...new Set(used.data.flatMap((row) => (row.category_id === null ? [] : [row.category_id])))];
+  let categories = user.client.from("categories").delete().eq("user_id", user.id);
+  if (keepCategories.length > 0) categories = categories.not("id", "in", inList(keepCategories));
+  const removedCategories = await categories;
+  if (removedCategories.error) throw new Error(`Limpieza de categories fallida: ${removedCategories.error.message}`);
+}
+
+/**
+ * Limpieza al terminar un test o una suite: borra lo que el usuario puede borrar
+ * (`deleteDeletableUserData`) y cierra la sesión.
+ */
 export async function deleteAllUserData(user: TestUser): Promise<void> {
-  const tables: TableName[] = ["payments", "subscriptions", "categories"];
-  for (const table of tables) {
-    const { error } = await user.client.from(table).delete().eq("user_id", user.id);
-    if (error) throw new Error(`Limpieza de ${table} fallida: ${error.message}`);
-  }
-  for (const table of tables) {
-    if ((await countOwn(user, table)) !== 0) throw new Error(`Quedan filas en ${table} de ${user.email}`);
-  }
+  await deleteDeletableUserData(user);
   await user.client.auth.signOut();
 }
 
@@ -171,6 +208,10 @@ export function subscriptionInput(
   };
 }
 
+/**
+ * Fila de pago para intentar escribir DIRECTAMENTE en `payments` (desde la etapa 6 se
+ * rechaza siempre con 42501: los pagos se registran con `register_subscription_payment`).
+ */
 export function paymentInput(
   subscriptionId: string,
   overrides: Partial<TablesInsert<"payments">> = {},
@@ -201,18 +242,68 @@ export async function insertSubscription(user: TestUser, overrides: Partial<Tabl
   return data;
 }
 
+export interface RegisterPaymentArgs {
+  subscriptionId: string;
+  billingPeriod: string;
+  amount: number;
+  paymentDate: string;
+  notes?: string;
+}
+
+/** Llama a la RPC `register_subscription_payment` con el cliente indicado (resultado tal cual). */
+export function callRegisterPayment(client: TypedClient, args: RegisterPaymentArgs) {
+  return client
+    .rpc("register_subscription_payment", {
+      p_subscription_id: args.subscriptionId,
+      p_billing_period: args.billingPeriod,
+      p_amount: args.amount,
+      p_payment_date: args.paymentDate,
+      p_notes: args.notes,
+    })
+    .single();
+}
+
+/** Comprueba que la RPC falló con el código estable indicado (SQLSTATE P0001 + mensaje). */
+export function expectRpcError(error: PostgrestError | null, code: string): void {
+  expect(error, `se esperaba el error ${code}`).not.toBeNull();
+  expect(error?.code).toBe("P0001");
+  expect(error?.message).toBe(code);
+}
+
+export interface PaymentOverrides {
+  amount?: number;
+  payment_date?: string;
+  /** Por defecto, la renovación pendiente almacenada (la única que acepta la RPC). */
+  billing_period?: string;
+  notes?: string;
+}
+
+/**
+ * Registra un pago como el usuario con la RPC (la única vía desde la etapa 6) y devuelve
+ * la fila guardada. Por defecto abona la renovación pendiente de la suscripción, con su
+ * importe actual y como fecha de pago la de la renovación (u hoy en Madrid si es futura).
+ * La suscripción debe estar activa.
+ */
 export async function insertPayment(
   user: TestUser,
   subscriptionId: string,
-  overrides: Partial<TablesInsert<"payments">> = {},
-) {
-  const { data, error } = await user.client
-    .from("payments")
-    .insert(paymentInput(subscriptionId, overrides))
-    .select()
-    .single();
-  if (error) throw new Error(`No se pudo crear el pago: ${error.message}`);
-  return data;
+  overrides: PaymentOverrides = {},
+): Promise<Tables<"payments">> {
+  const subscription = await readSubscription(user.client, subscriptionId);
+  if (!subscription) throw new Error(`No se pudo leer la suscripción ${subscriptionId} para registrar el pago`);
+  const billingPeriod = overrides.billing_period ?? subscription.next_billing_date;
+  const today = todayInMadrid();
+  const { data, error } = await callRegisterPayment(user.client, {
+    subscriptionId,
+    billingPeriod,
+    amount: overrides.amount ?? subscription.amount,
+    paymentDate: overrides.payment_date ?? (compareIsoDates(billingPeriod, today) > 0 ? today : billingPeriod),
+    notes: overrides.notes,
+  });
+  if (error) throw new Error(`No se pudo registrar el pago: ${error.message}`);
+  const payment = await readPayment(user.client, data.payment_id);
+  if (!payment) throw new Error(`No se pudo releer el pago ${data.payment_id}`);
+  return payment;
 }
 
 /** Relee una fila por id con el cliente indicado; `null` si ese cliente no la ve. */

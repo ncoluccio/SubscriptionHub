@@ -235,17 +235,19 @@ describe("subscriptions: precio y pagos (D3, D7)", () => {
     expect(await readById(ana.client, "payments", payment.id)).not.toBeNull();
   });
 
-  it("permite eliminar la suscripción tras eliminar explícitamente sus pagos", async () => {
+  // Etapa 6 (D18): los pagos no se pueden eliminar, así que una suscripción con pagos ya no
+  // se puede eliminar "tras eliminar sus pagos": solo se puede cancelar.
+  it("no permite eliminar los pagos (42501) y la suscripción con pagos sigue sin poder eliminarse", async () => {
     const subscription = await insertSubscription(ana);
     const payment = await insertPayment(ana, subscription.id);
     const deletePayments = await ana.client.from("payments").delete().eq("subscription_id", subscription.id);
-    expect(deletePayments.error).toBeNull();
+    expectPgError(deletePayments.error, PG.insufficientPrivilege);
 
     const { error } = await ana.client.from("subscriptions").delete().eq("id", subscription.id);
 
-    expect(error).toBeNull();
-    expect(await readById(ana.client, "subscriptions", subscription.id)).toBeNull();
-    expect(await readById(ana.client, "payments", payment.id)).toBeNull();
+    expectPgError(error, PG.foreignKeyViolation);
+    expect(await readById(ana.client, "subscriptions", subscription.id)).not.toBeNull();
+    expect(await readById(ana.client, "payments", payment.id)).not.toBeNull();
   });
 
   it("permite eliminar una suscripción sin pagos", async () => {

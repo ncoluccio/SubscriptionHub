@@ -11,6 +11,8 @@
 import { expect, test as base, type Page } from "@playwright/test";
 
 import { createConfirmedAccount, loginAs } from "../e2e/helpers/auth";
+import { signInClient } from "../e2e/helpers/categories";
+import { addSubscription } from "../e2e/helpers/subscriptions";
 
 import { isBrowserConsoleIssue } from "./helpers/dev-log";
 
@@ -258,6 +260,63 @@ test.describe("Modo dev: rutas sin errores ni insights de Next.js", () => {
     await page.getByRole("menuitem", { name: "Eliminar" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Eliminar" }).click();
     await expect(page.getByRole("main").getByRole("heading", { name: "Dev sub" })).toHaveCount(0);
+    await consoleWatch.settle();
+  });
+
+  test("con sesión: historial de pagos con filtros en la URL, registro y detalle del pago (etapa 6)", async ({
+    page,
+    consoleWatch,
+  }) => {
+    const account = await createConfirmedAccount("dev-payments");
+    const client = await signInClient(account);
+    await addSubscription(client, { name: "Dev pago", amountCents: 799 });
+    await loginAs(page, account);
+
+    // Carga directa con filtros y orden en la URL (searchParams en una ruta bloqueante;
+    // `month=13` no es válido y se ignora).
+    await page.goto("/payments?q=dev&category=none&sort=amount-asc&month=13");
+    await expectHeading(page, "Historial de pagos");
+    await consoleWatch.settle();
+
+    // Registrar (diálogo de dos pasos + Server Action + revalidación de la ruta).
+    await page.getByRole("main").getByRole("button", { name: "Registrar pago" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Continuar" }).click();
+    await dialog.getByRole("button", { name: "Confirmar pago" }).click();
+    await expect(dialog).toBeHidden();
+    const list = page.getByRole("main").getByRole("list", { name: "Pagos", exact: true });
+    await expect(list.getByRole("heading", { name: "Dev pago" })).toBeVisible();
+    await consoleWatch.settle();
+
+    // Orden en el cliente (URL sincronizada).
+    await page.getByRole("main").getByLabel("Ordenar por").selectOption({ label: "Suscripción (A-Z)" });
+    await expect(page).toHaveURL(/sort=name-asc/);
+    await consoleWatch.settle();
+
+    // Detalle del pago (navegación cliente y carga directa) y vuelta al historial.
+    await list.getByRole("link", { name: /^Ver detalle del pago de Dev pago/ }).click();
+    await expectHeading(page, "Pago de Dev pago");
+    await consoleWatch.settle();
+    await page.reload();
+    await expectHeading(page, "Pago de Dev pago");
+    await consoleWatch.settle();
+    await page.getByRole("link", { name: "Volver al historial de pagos" }).click();
+    await expectHeading(page, "Historial de pagos");
+    await consoleWatch.settle();
+
+    // Historial de la suscripción desde su menú («Ver historial») y registro desde el detalle.
+    await page.goto("/subscriptions");
+    await page.getByRole("button", { name: "Acciones de Dev pago" }).click();
+    await page.getByRole("menuitem", { name: "Ver historial" }).click();
+    await expectHeading(page, "Dev pago");
+    const history = page.getByRole("main").getByRole("list", { name: "Pagos de Dev pago" });
+    await expect(history).toBeVisible();
+    await consoleWatch.settle();
+    await page.getByRole("main").getByRole("button", { name: "Registrar pago" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Confirmar pago" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(history.getByRole("listitem")).toHaveCount(2);
     await consoleWatch.settle();
   });
 });

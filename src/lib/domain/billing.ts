@@ -119,6 +119,21 @@ export function getRenewalDate(startDate: IsoDate, cycle: BillingCycle, n: numbe
 }
 
 /**
+ * Renovación siguiente a `billingPeriod` (etapa 6): el periodo abonado + 1/3/6/12 meses con
+ * el día ancla limitado al último día del mes destino (RN-06). Se calcula desde el periodo
+ * pagado, nunca desde la fecha de pago: un pago anticipado o atrasado avanza exactamente
+ * un periodo. Es el mismo cálculo que `private.add_billing_period` en la BD (la función
+ * `register_subscription_payment` decide la fecha real); el cliente solo lo usa para
+ * previsualizarla. Paridad verificada en `tests/integration/payments-renewal-parity.test.ts`.
+ */
+export function nextBillingDateAfter(billingPeriod: IsoDate, cycle: BillingCycle, anchorDay: number): IsoDate {
+  if (!Number.isInteger(anchorDay) || anchorDay < 1 || anchorDay > 31) {
+    throw new RangeError("El día ancla debe ser un entero entre 1 y 31");
+  }
+  return addMonthsClamped(billingPeriod, CYCLE_MONTHS[cycle], anchorDay);
+}
+
+/**
  * `true` si `date` es una renovación del calendario (n ≥ 1): estrictamente posterior al
  * inicio, en un mes múltiplo del periodo y con el día ancla ajustado al mes. Equivale a
  * las checks de la BD con la condición adicional de la aplicación (posterior al inicio).

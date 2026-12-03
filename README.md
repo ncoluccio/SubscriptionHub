@@ -139,6 +139,19 @@ Probar las suscripciones a mano (con `.env.local` apuntando al Supabase local y 
 5. Menú "Acciones de Netflix" → "Eliminar": tiene pagos, así que no se puede eliminar y se ofrece "Cancelar la suscripción". Una suscripción nueva sin pagos sí se elimina.
 6. "Ver detalle" abre `/subscriptions/<id>`; un id inventado muestra "Suscripción no encontrada".
 
+### Pagos (etapa 6)
+
+Los pagos se registran a mano, de uno en uno, para la **próxima renovación pendiente** de una suscripción **activa**. El diálogo "Registrar pago" (en el menú de cada suscripción activa, en su detalle y en "Historial de pagos") propone el precio actual y la fecha de hoy, muestra la renovación que se abona (no editable) y, antes de guardar, una confirmación con la nueva próxima renovación. Al confirmar, la base de datos registra el pago y avanza la renovación un periodo en una sola operación atómica (función `register_subscription_payment`). Los pagos no se editan ni se eliminan, así que una suscripción con pagos solo se puede cancelar. `/payments` muestra el "Gasto real registrado" (este mes, este año, total y número de pagos) y el historial con búsqueda, filtros, orden y subtotal en la URL; `/payments/<id>` es el detalle de un pago; el detalle de cada suscripción incluye su historial. Detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §12.
+
+Probar los pagos a mano (con `.env.local` apuntando al Supabase local y `npx supabase db reset` reciente):
+
+1. Iniciar sesión con `ana@example.test` / `subscriptionhub-demo` y abrir "Historial de pagos": 9 pagos y un total histórico de 366,95 €. Buscar "subida" o elegir "Suscripción: Netflix", un rango de fechas, un mes o un año: la URL cambia, aparece el subtotal filtrado y al recargar se conserva; "Limpiar filtros" lo deshace.
+2. En "Suscripciones", menú "Acciones de Netflix" → "Registrar pago": importe 13,99, fecha de hoy y "Renovación que se abona" 15/12/2026 (solo lectura). Cambiar el importe a `6,99` → "Continuar": la confirmación avisa de que el precio habitual no cambia y muestra la nueva renovación (15/01/2027). "Confirmar pago": mensaje de éxito y la tarjeta muestra la nueva renovación; el precio sigue siendo 13,99 €.
+3. Importe vacío o `0`, o una fecha de pago futura o anterior al inicio → errores en el formulario; "Cancelar" no registra nada.
+4. "ChatGPT Plus" (pausada) y "HBO Max" (cancelada) no ofrecen "Registrar pago"; "Ver historial" de HBO Max muestra su pago histórico.
+5. En "Historial de pagos" → "Registrar pago": el selector solo muestra suscripciones activas. "Ver detalle" de un pago abre `/payments/<id>`; un id inventado (o un pago de `bruno@example.test`) muestra "Pago no encontrado".
+6. Conflicto: abrir "Registrar pago" de una suscripción en dos pestañas y confirmar en ambas: la segunda avisa de que la renovación ya se registró, no duplica el pago y actualiza los datos.
+
 ## Scripts
 
 | Script | Qué hace |
@@ -149,8 +162,8 @@ Probar las suscripciones a mano (con `.env.local` apuntando al Supabase local y 
 | `npm run typecheck` | Genera los tipos de rutas de Next.js y ejecuta `tsc --noEmit` |
 | `npm run format` / `npm run format:check` | Prettier: formatea / comprueba el formato |
 | `npm run test` | Tests unitarios (Vitest, `tests/unit/`); sin red ni credenciales |
-| `npm run test:coverage` | Unitarios con cobertura; umbral 90 % de líneas en `src/lib/domain/` y en los módulos puros de autenticación (`src/features/auth/{schemas,routes,errors}.ts`, `src/lib/site-url.ts`), de categorías (`src/features/categories/{schemas,errors,filters,colors,defaults}.ts`) y de suscripciones (`src/features/subscriptions/{schemas,errors,filters,status,labels}.ts`) |
-| `npm run test:integration` | Tests de integración (integridad y RLS) contra el Supabase **local** de pruebas; requiere `.env.test.local` |
+| `npm run test:coverage` | Unitarios con cobertura; umbral 90 % de líneas en `src/lib/domain/` y en los módulos puros de autenticación (`src/features/auth/{schemas,routes,errors}.ts`, `src/lib/site-url.ts`), de categorías (`src/features/categories/{schemas,errors,filters,colors,defaults}.ts`) de suscripciones (`src/features/subscriptions/{schemas,errors,filters,status,labels}.ts`) y de pagos (`src/features/payments/{schemas,errors,filters}.ts`) |
+| `npm run test:integration` | Tests de integración (integridad y RLS; desde la etapa 6 también registro de pagos, concurrencia y paridad TS/SQL de la renovación) contra el Supabase **local** de pruebas; requiere `.env.test.local` |
 | `npm run test:db` | Tests de esquema con pgTAP (`supabase test db`) contra el Supabase local |
 | `npm run db:types` | Regenera `src/types/database.ts` desde el esquema del Supabase local |
 | `npm run test:e2e` | E2E con Playwright (Chromium) contra el Supabase **local** (con Mailpit); compila y arranca la app; requiere `.env.test.local` |
@@ -175,7 +188,7 @@ Desarrollo, pruebas y producción están separados:
 - Una guardia (`tests/helpers/test-env.ts`) aborta las pruebas con BD si faltan variables, si no está la marca `SUPABASE_ENV=test`, si la URL no es válida, si coincide con la referencia de producción declarada en `SUPABASE_PRODUCTION_PROJECT_REF` o si el destino no está identificado como de pruebas: solo se acepta el Supabase local o un proyecto remoto cuya ref figure en `SUPABASE_TEST_PROJECT_REF`.
 - Sin `.env.test.local`, `npm run test:integration` falla con un mensaje que explica qué configurar (nunca da un éxito simulado).
 - Las pruebas solo usan la clave publicable: crean sus propios usuarios (`signUp`) con email único, los confirman con el enlace real del correo que reciben en Mailpit (`verifyOtp`) y no dependen del seed. Nunca `service_role`. Los tests de autenticación (integración y E2E) necesitan el Mailpit del Supabase local (`MAILPIT_URL`, por defecto `http://127.0.0.1:54324`; solo se acepta una dirección local).
-- Limpieza: cada test borra sus datos con su propio cliente, y `npm run test:integration` y `npm run test:e2e` borran al inicio y al final las cuentas de prueba de la suite (solo emails con la forma exacta `shub-it-<etiqueta>+<marca>@example.test`, etiqueta y marca en minúsculas, dígitos y guiones) con `supabase db query` de la CLI, **solo** contra el Supabase local y solo si es el mismo stack que usa la CLI (mismo puerto que el `API_URL` de `npx supabase status`); nunca toca las cuentas del seed ni otras. Con un destino no local, con otro stack local (otro puerto) o si no puede determinarlo, no borra nada y lo indica, sin hacer fallar la suite. `npx supabase db reset` también elimina cualquier cuenta residual.
+- Limpieza: cada test borra sus datos con su propio cliente (desde la etapa 6 los pagos no se pueden borrar: los borra, junto con sus suscripciones, la limpieza de cuentas), y `npm run test:integration` y `npm run test:e2e` borran al inicio y al final las cuentas de prueba de la suite (solo emails con la forma exacta `shub-it-<etiqueta>+<marca>@example.test`, etiqueta y marca en minúsculas, dígitos y guiones) con `supabase db query` de la CLI, **solo** contra el Supabase local y solo si es el mismo stack que usa la CLI (mismo puerto que el `API_URL` de `npx supabase status`); nunca toca las cuentas del seed ni otras. Con un destino no local, con otro stack local (otro puerto) o si no puede determinarlo, no borra nada y lo indica, sin hacer fallar la suite. `npx supabase db reset` también elimina cualquier cuenta residual.
 
 Configuración de las pruebas con BD:
 

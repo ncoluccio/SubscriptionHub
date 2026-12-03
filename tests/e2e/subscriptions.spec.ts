@@ -572,14 +572,15 @@ test.describe("Suscripciones: detalle", () => {
     await expect(data).toContainText(`Coste anual${eur(4000)}`);
     await expect(data).toContainText("Próxima renovación—");
     await expect(data).toContainText("Plan anual de prueba");
-    await expect(main.getByText("Pausada", { exact: true }).filter({ visible: true })).toBeVisible();
+    // El estado aparece en la cabecera y (desde la etapa 6) en el resumen del historial de pagos.
+    await expect(main.getByText("Pausada", { exact: true }).filter({ visible: true })).toHaveCount(2);
     const link = data.getByRole("link", { name: /https:\/\/example\.com\/plan/ });
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
     await expect(link).toHaveAttribute("target", "_blank");
 
     await main.getByRole("button", { name: "Reactivar" }).click();
     await alertDialog(page).getByRole("button", { name: "Reactivar" }).click();
-    await expect(main.getByText("Activa", { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(main.getByText("Activa", { exact: true }).filter({ visible: true })).toHaveCount(2);
     await expect(data).not.toContainText("Próxima renovación—");
 
     await main.getByRole("button", { name: "Eliminar" }).click();
