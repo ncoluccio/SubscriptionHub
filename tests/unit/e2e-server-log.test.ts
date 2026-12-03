@@ -2,6 +2,8 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { getRegisterRateLimitWarning } from "@/features/auth/errors";
+
 import { SERVER_LOG_PATH, findExpectedWarnings, findServerErrors, getServerLogPath } from "../e2e/helpers/server-log";
 
 describe("findServerErrors (log del servidor durante los E2E)", () => {
@@ -68,5 +70,23 @@ describe("avisos esperados", () => {
     const line = "@supabase/ssr: otro fallo. Error: algo";
     expect(findServerErrors(line)).toEqual([line]);
     expect(findExpectedWarnings(line)).toEqual([]);
+  });
+
+  // Regresión H9 (issue #7): el aviso del registro ante un 429 que provoca a propósito el
+  // E2E de la cuenta pendiente se cuenta como esperado y nunca como error.
+  it("el aviso de límite del registro (over_email_send_rate_limit) es esperado y no cuenta como error", () => {
+    const warning = getRegisterRateLimitWarning("over_email_send_rate_limit");
+    const log = `▲ Next.js\n${warning}\n${COOKIE_WARNING}\n`;
+
+    expect(findServerErrors(log)).toEqual([]);
+    expect(findExpectedWarnings(log)).toEqual([warning, COOKIE_WARNING]);
+  });
+
+  it("el aviso de límite con otro código no se lista como esperado (ni cuenta como error)", () => {
+    const warning = getRegisterRateLimitWarning("over_request_rate_limit");
+
+    expect(findServerErrors(warning)).toEqual([]);
+    expect(findExpectedWarnings(warning)).toEqual([]);
+    expect(findExpectedWarnings(`${getRegisterRateLimitWarning("over_email_send_rate_limit")} extra`)).toEqual([]);
   });
 });

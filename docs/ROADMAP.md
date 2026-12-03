@@ -115,6 +115,7 @@ Criterios de aceptación:
 **Rama**: `feature/05-subscriptions` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
 
 Criterios de aceptación:
+- [ ] Privilegios de columna en `subscriptions` (patrón de ARCHITECTURE §10.6, issue #12): `authenticated` solo puede insertar y actualizar las columnas que la app necesita; `id`, `user_id` (en UPDATE), `created_at` y `updated_at` protegidos en la BD, con pgTAP y tests de integración.
 - [ ] CRUD completo con validación en cliente y servidor; importes en EUR (RN-13) convertidos a céntimos enteros en el dominio (RN-04).
 - [ ] Cambio de estado con `cancelled_at` coherente.
 - [ ] `billing_anchor_day` y `next_billing_date` calculados por el dominio desde la fecha de inicio al crear y editar (y al reactivar), coherentes con las checks de BD (RN-05, RN-06, D5).
@@ -132,6 +133,7 @@ Criterios de aceptación:
 **Rama**: `feature/06-payments` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
 
 Criterios de aceptación:
+- [ ] Privilegios de columna en `payments` (patrón de ARCHITECTURE §10.6, issue #12): `authenticated` solo puede insertar las columnas que la app necesita y actualizar las editables; `id`, `user_id` y `created_at` protegidos en la BD, con pgTAP y tests de integración.
 - [ ] Registrar pago con importe por defecto de la suscripción y la renovación a la que corresponde (`billing_period`); fecha futura rechazada; un segundo pago de la misma renovación se rechaza con un mensaje claro (D7).
 - [ ] Historial por suscripción y global con filtros de suscripción y fechas.
 - [ ] Eliminar pago con confirmación.

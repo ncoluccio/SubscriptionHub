@@ -67,10 +67,27 @@ export function findDevServerErrors(rawLog: string): string[] {
 }
 
 /**
- * ¿Un mensaje de la consola del navegador indica un problema? Todo `console.error` (Next
- * envía ahí los errores del overlay de desarrollo, incluida la validación «Instant») y
- * cualquier mensaje con un insight de Next.js, sea del tipo que sea.
+ * `console.error` del navegador esperados que no son fallos de la app (H12, issue #7).
+ * Lista cerrada y explícita, con el mismo diseño que `EXPECTED_WARNINGS` de
+ * `tests/e2e/helpers/server-log.ts`: cada entrada es una expresión anclada al texto
+ * exacto del mensaje y se justifica aquí. Hoy está **vacía**: ningún recorrido de
+ * `dev-validation.spec.ts` produce ruido legítimo (p. ej. un «Failed to load resource»
+ * sigue siendo un fallo). Solo se añade una entrada cuando un mensaje concreto sea ruido
+ * comprobado y no un síntoma de un error de la app.
  */
-export function isBrowserConsoleIssue(type: string, text: string): boolean {
-  return type === "error" || isNextInsight(text);
+export const EXPECTED_BROWSER_CONSOLE_ERRORS: readonly RegExp[] = [];
+
+/**
+ * ¿Un mensaje de la consola del navegador indica un problema? Todo `console.error` (Next
+ * envía ahí los errores del overlay de desarrollo, incluida la validación «Instant») salvo
+ * los de la lista cerrada `expected`, y cualquier mensaje con un insight de Next.js, sea
+ * del tipo que sea (la lista nunca excusa un insight).
+ */
+export function isBrowserConsoleIssue(
+  type: string,
+  text: string,
+  expected: readonly RegExp[] = EXPECTED_BROWSER_CONSOLE_ERRORS,
+): boolean {
+  if (isNextInsight(text)) return true;
+  return type === "error" && !expected.some((pattern) => pattern.test(text));
 }

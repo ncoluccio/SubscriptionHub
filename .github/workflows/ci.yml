@@ -148,6 +148,7 @@ jobs:
             echo "MAILPIT_URL=$mailpit_url"
           } > .env.test.local
       - name: Instalar Chromium para Playwright
+        id: playwright-install
         run: npx playwright install --with-deps chromium
       - name: Tests E2E
         run: npm run test:e2e
@@ -156,7 +157,11 @@ jobs:
       # de producción y no los ven. Recorre las rutas con y sin sesión contra `next dev`
       # (mismo Supabase local) y falla si el log del servidor o la consola del navegador
       # registran errores o insights.
+      # H11 (issue #7): se ejecuta aunque fallen los E2E, para ver también sus resultados
+      # (el job falla igualmente); solo si el entorno llegó a prepararse (Chromium instalado,
+      # lo que implica Supabase y .env.test.local listos) y salvo cancelación.
       - name: Comprobación del modo dev (next dev sin errores ni insights de Next.js)
+        if: ${{ !cancelled() && steps.playwright-install.outcome == 'success' }}
         run: npm run test:dev
       - name: Publicar informe de Playwright
         if: ${{ !cancelled() }}

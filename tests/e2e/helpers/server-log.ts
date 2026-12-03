@@ -39,8 +39,17 @@ const ERROR_LINE = /⨯|\b[A-Za-z]*Error\b(?=[:\s\]]|$)|unhandledRejection|uncau
  * - @supabase/ssr avisa al recibir una cookie de sesión que no se puede decodificar y
  *   la trata como ausente (sin sesión). Lo provocan a propósito los E2E que envían
  *   cookies manipuladas (`auth-session.spec.ts`).
+ * - El registro avisa cuando neutraliza un 429 de Supabase Auth (H9, issue #7;
+ *   `getRegisterRateLimitWarning`). Lo provoca a propósito el E2E que repite el registro
+ *   de una cuenta pendiente de confirmar dentro de `max_frequency` (`testing-regressions.spec.ts`,
+ *   `over_email_send_rate_limit`). No contiene la palabra `Error` (no cuenta como fallo
+ *   aunque no estuviera aquí): se lista solo para contarlo aparte. Otros códigos de
+ *   límite no se esperan en la suite y no se listan.
  */
-const EXPECTED_WARNINGS = [/^@supabase\/ssr: could not base64url-decode chunked cookie value, treating as absent\./];
+const EXPECTED_WARNINGS = [
+  /^@supabase\/ssr: could not base64url-decode chunked cookie value, treating as absent\./,
+  /^\[auth\] Registro limitado por Supabase Auth \(429\); se muestra la respuesta neutra\. Código: over_email_send_rate_limit$/,
+];
 
 function isExpectedWarning(line: string): boolean {
   return EXPECTED_WARNINGS.some((pattern) => pattern.test(line));

@@ -73,16 +73,22 @@ describe("upsert sobre registros ajenos", () => {
     expect(await readById(ana.client, "categories", anaCategory.id)).toEqual(anaCategory);
   });
 
-  it("un upsert con ignoreDuplicates sobre una categoría de Ana no crea ni modifica nada", async () => {
+  // Desde H4 (issue #12) `authenticated` no tiene INSERT de la columna `id` en categories:
+  // el upsert se rechaza entero con 42501 (antes respondía 200 con `[]`).
+  it("un upsert con ignoreDuplicates sobre una categoría de Ana se rechaza (42501) y no crea ni modifica nada", async () => {
+    const name = unique("Ignorada");
     const { data, error } = await bruno.client
       .from("categories")
-      .upsert({ id: anaCategory.id, name: unique("Ignorada"), color: "#000000" }, { ignoreDuplicates: true })
+      .upsert({ id: anaCategory.id, name, color: "#000000" }, { ignoreDuplicates: true })
       .select();
 
-    expect(error).toBeNull();
-    expect(data).toEqual([]);
+    expectPgError(error, PG.insufficientPrivilege);
+    expect(data).toBeNull();
     expect(await readById(ana.client, "categories", anaCategory.id)).toEqual(anaCategory);
     expect(await readById(bruno.client, "categories", anaCategory.id)).toBeNull();
+    const { data: created, error: readError } = await bruno.client.from("categories").select("id").eq("name", name);
+    expect(readError).toBeNull();
+    expect(created).toEqual([]);
   });
 
   it("Bruno no puede sobrescribir con upsert un pago de Ana apuntándolo a su suscripción", async () => {

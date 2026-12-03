@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:
 import path from "node:path";
 
 import { purgeE2EAccounts } from "../e2e/global-setup";
+import { runTeardownSteps } from "../helpers/teardown-steps";
 
 import { DEV_SERVER_LOG_PATH, NEXT_ENV_BACKUP_PATH, findDevServerErrors } from "./helpers/dev-log";
 
@@ -49,14 +50,15 @@ function restoreNextEnv(): void {
   rmSync(NEXT_ENV_BACKUP_PATH, { force: true });
 }
 
+/**
+ * Limpieza de las cuentas de la suite, revisión del log de `next dev` y restauración de
+ * `next-env.d.ts`: los tres pasos se ejecutan siempre y, si fallan varios, el error final
+ * los incluye todos (H10, issue #7).
+ */
 export default async function globalTeardown(): Promise<void> {
-  try {
-    purgeE2EAccounts("fin");
-  } finally {
-    try {
-      await checkDevServerLog();
-    } finally {
-      restoreNextEnv();
-    }
-  }
+  await runTeardownSteps([
+    { name: "limpieza de las cuentas de prueba", run: () => purgeE2EAccounts("fin") },
+    { name: "revisión del log del servidor dev", run: checkDevServerLog },
+    { name: "restauración de next-env.d.ts", run: restoreNextEnv },
+  ]);
 }

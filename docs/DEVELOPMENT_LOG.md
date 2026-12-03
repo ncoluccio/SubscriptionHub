@@ -266,3 +266,25 @@ Notas: H4 (INSERT sin privilegios de columna) → issue #12. Testing amplió `te
 
 ### 2026-12-02 · Etapa 4 · Orchestrator · Cierre
 Resultado: tarea 4.1 en PASS; Quality Gates locales superados. `ROADMAP.md`: etapa 4 completada. Integración en `develop` mediante PR ligado a la issue #11.
+
+### 2026-12-03 · Orchestrator · Integración de la etapa 4 (PR #13)
+Comandos: issue #12 creada (H4: privilegios de columna en INSERT); `git push -u origin feature/04-categories` → OK; PR #13 → `develop` (`Closes #11`); CI run 47001226278 sobre `18a36f2` → success (quality ✓; integración ✓: pgTAP 60 PASS; E2E ✓: 62 passed, 0 flaky, log del servidor 0 errores, 18 avisos esperados; `test:dev` ✓: 3 passed, log de `next dev` 0 errores; 0 claves ni contraseñas `pw-…` en los logs). `gh pr merge 13 --merge` → `2900f40`; issue #11 cerrada a mano. CI de `develop` tras el merge (run 47001937894) → success.
+
+## Hallazgos menores pendientes (issues #7 y #12)
+
+### 2026-12-03 · Orchestrator · Preparación
+Comandos: `git switch -c fix/pending-minor-findings origin/develop` → OK (base `2900f40`), a petición del usuario para resolver las issues abiertas #7 (H7–H12, autenticación y comprobaciones E2E/dev) y #12 (privilegios de columna en INSERT).
+
+### 2026-12-03 · Orchestrator · Criterios de las etapas 5 y 6
+Resultado: añadido a `docs/ROADMAP.md` (etapas 5 y 6) el criterio de privilegios de columna en `subscriptions` y `payments` (parte de la issue #12 que se aplica cuando existan esas funcionalidades).
+
+### 2026-12-03 · Hallazgos menores · Tarea F.1 · Develop · Iteración 1 · Rama `fix/pending-minor-findings`
+Resultado: LISTO PARA REVISIÓN (con dos dudas para el Orchestrator).
+Comandos: `npm ci --dry-run` → OK; `db reset` → 4 migraciones, 2/20/13/13; `db lint --fail-on warning` → OK; `db:types` → sin diff; lint/typecheck/format:check → OK; `npm run test` → 28 archivos, 591 passed; `test:coverage` → 100 % (202/202 líneas); `test:db` → 60 PASS; `test:integration` ×2 → 205 passed / 1 failed (test de Testing que esperaba que un upsert con `id` se ignorara; con H4 se rechaza con 42501); `test:e2e` (3201) → 60/2 antes de `rebaseAuthLink` (los enlaces de correo apuntaban a :3000), después 6 ejecuciones seguidas 62 passed, log 0 errores; `test:dev` → 3 passed; `build` → OK; YAML → OK; hash de `.env.local` sin cambios; el `npm run dev` del usuario ya estaba parado (no se tocó).
+Notas: H4 migración `20261203120000_categories_insert_columns.sql` (INSERT solo `user_id`, `name`, `color`); H7 riesgo residual en ARCHITECTURE §4.8; H8 texto precisado; H9 aviso con texto fijo y solo el `code`; H10 `runTeardownSteps` (AggregateError) en los teardowns E2E y dev; H11 condición `!cancelled()` del paso `test:dev`; H12 lista cerrada vacía de errores de consola. Decisiones del Orchestrator: el test de Testing se adapta (cambio intencionado y más estricto); se mantiene `rebaseAuthLink` (corrige que los E2E abrían enlaces de correo contra el dev del usuario en :3000).
+
+### 2026-12-03 · Hallazgos menores · Tarea F.1 · Testing · Iteración 1 · Rama `fix/pending-minor-findings`
+Resultado: PASS (1 hallazgo menor → issue #14).
+Comandos: verificaciones Git → OK (`main` = `04cda6f`); hashes de `.env.local` y `.env.test.local` → sin cambios; `npm ci --dry-run` → OK, lockfile sin cambios; `db reset` → 2/20/13/13; `db lint` → OK; `db:types` → sin diff; lint/typecheck/format:check → OK; `npm run test` → 28 archivos, 591/0; `test:coverage` → 100 % (241/241, 188/188, 51/51, 202/202); `test:db` → 60 PASS; `test:integration` ×2 sin reset → 206/0 cada una, conteos 2/20/13/13; `test:e2e` ×3 (3201) → 62/0/0 flaky, log 0 errores, avisos H9 1/2/1; `test:dev` → 3 passed; `build` → OK; YAML → OK; H4 por REST → POST/upsert con `id`/fechas 42501 sin filas, POST normal 201; H10 forzado → AggregateError con ambos errores en los dos teardowns (archivos restaurados, sha256 idénticos); secretos → ninguno.
+Informe: docs/test-reports/hallazgos-menores-issues-7-12-iter-1.md
+Notas: Testing actualizó `tests/integration/testing-adversarial.test.ts` (upsert con `ignoreDuplicates` → 42501, relecturas intactas). Verificación del Orchestrator: comparación de hashes → Testing solo modificó su test y añadió su informe.

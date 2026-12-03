@@ -11,7 +11,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 
 import { buildTestUserEmail } from "../../integration/helpers/test-users-cleanup";
-import { deleteEmails, extractAuthLink, resolveMailpitUrl, waitForEmail } from "../../helpers/mailpit";
+import { deleteEmails, extractAuthLink, rebaseAuthLink, resolveMailpitUrl, waitForEmail } from "../../helpers/mailpit";
 import { loadTestEnvFile, resolveSupabaseTestEnv } from "../../helpers/test-env";
 
 loadTestEnvFile();
@@ -107,12 +107,16 @@ export async function fillSecret(field: Locator, value: string): Promise<void> {
   }, value);
 }
 
+/** Servidor de la suite (mismo valor por defecto que `playwright.config.ts`). */
+const E2E_BASE_URL = process.env.E2E_BASE_URL?.trim() || "http://localhost:3000";
+
 /**
  * Abre un enlace de correo (con `token_hash`) sin que la URL aparezca en el informe de
  * Playwright (`page.goto` la incluye en el título del paso) y espera a que
- * `/auth/confirm` redirija.
+ * `/auth/confirm` redirija. El enlace se abre contra el servidor de la suite
+ * (`rebaseAuthLink`), no contra la Site URL de Supabase (puerto 3000 en local).
  */
 export async function openEmailLink(page: Page, link: string): Promise<void> {
-  await page.evaluate((url) => window.location.assign(url), link);
+  await page.evaluate((url) => window.location.assign(url), rebaseAuthLink(link, E2E_BASE_URL));
   await page.waitForURL((url) => url.pathname !== "/auth/confirm");
 }
