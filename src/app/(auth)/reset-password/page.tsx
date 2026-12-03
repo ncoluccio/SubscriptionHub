@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { AuthCard, AuthFormSkeleton } from "@/features/auth/components/auth-card";
-import { FormAlert } from "@/features/auth/components/form-alert";
+import { FormAlert } from "@/components/shared/form-alert";
 import { ResetPasswordForm } from "@/features/auth/components/reset-password-form";
 import { AUTH_ERROR_MESSAGES } from "@/features/auth/errors";
 import { FORGOT_PASSWORD_PATH } from "@/features/auth/routes";

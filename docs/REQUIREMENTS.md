@@ -20,12 +20,13 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 - RF-01.7 Formularios validados en cliente y servidor (Zod) con mensajes en español, estados de carga y sin envíos duplicados; nunca se muestran errores internos de Supabase. _(Etapa 3.)_
 
 ### RF-02 Categorías
-- RF-02.1 Listar las categorías propias.
-- RF-02.2 Crear categoría con nombre (1–50 caracteres) y color elegido de la paleta predefinida (RF-02.6).
-- RF-02.3 Editar nombre y color.
+- RF-02.1 Listar las categorías propias en orden alfabético, con color, nombre, número de suscripciones vinculadas y acciones; buscador por nombre (sin distinguir mayúsculas ni acentos, reflejado en la URL con `?q=`), contador y estados de carga, vacío, error y sin resultados. _(Etapa 4.)_
+- RF-02.2 Crear categoría con nombre (1–50 caracteres sin contar los espacios de los extremos; obligatorio, un nombre solo de espacios se rechaza) y color (RF-02.6), validados en cliente y servidor. _(Etapa 4: también color personalizado.)_
+- RF-02.3 Editar nombre y color con las mismas validaciones; se puede conservar el nombre propio o cambiar solo sus mayúsculas, y se conservan las suscripciones vinculadas.
 - RF-02.4 Eliminar categoría con confirmación. Una categoría utilizada por alguna suscripción **no se puede eliminar** (RN-11): se muestra un mensaje claro y el usuario debe reasignar antes esas suscripciones (a otra categoría o a "Sin categoría"). _(Etapa 2, decisión D2: sustituye a "sus suscripciones quedan como Sin categoría".)_
 - RF-02.5 El nombre es único por usuario sin distinguir mayúsculas/minúsculas.
-- RF-02.6 Paleta predefinida de colores (hex en minúsculas): rojo `#ef4444`, naranja `#f97316`, amarillo `#eab308`, verde `#22c55e`, turquesa `#14b8a6`, azul `#3b82f6`, violeta `#8b5cf6`, rosa `#ec4899`. Cualquier otro valor se rechaza. "Sin categoría" se muestra en gris `#94a3b8`, que no es seleccionable.
+- RF-02.6 Paleta predefinida de 9 colores (hex en minúsculas, con nombre en español): rojo `#ef4444`, naranja `#f97316`, amarillo `#eab308`, verde `#22c55e`, turquesa `#14b8a6`, azul `#3b82f6`, violeta `#8b5cf6`, rosa `#ec4899` y gris `#64748b`. También se admite un **color personalizado** en hexadecimal de 6 dígitos (con o sin `#`, en cualquier caja; se guarda normalizado en minúsculas); cualquier otro valor se rechaza. "Sin categoría" se muestra en gris `#94a3b8`, que no es seleccionable (también se rechaza como color personalizado). El selector muestra el nombre de cada color y una vista previa; el color nunca es el único identificador. _(Etapa 4: sustituye a "8 colores; cualquier otro valor se rechaza".)_
+- RF-02.7 Cada cuenta nueva recibe 10 categorías predeterminadas propias (Entretenimiento, Música, Inteligencia artificial, Productividad, Software, Educación, Almacenamiento, Gaming, Salud y bienestar, Otros), editables y eliminables, sin duplicados y que no se vuelven a crear si el usuario las elimina (ARCHITECTURE §10.5, D16). _(Etapa 4.)_
 
 ### RF-03 Suscripciones
 - RF-03.1 Listar suscripciones propias con nombre, categoría, importe, periodicidad, estado y próxima renovación. La próxima renovación solo se muestra para suscripciones `active`; para `paused` y `cancelled` se muestra "—" (también en el detalle).
@@ -90,7 +91,7 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 | RNF-02 | Seguridad: RLS activado en todas las tablas; validación Zod en servidor; sin `service_role` en la app; sin secretos en el repositorio. |
 | RNF-03 | Accesibilidad: controles con label, navegación por teclado, contraste AA en ambos temas. |
 | RNF-04 | Rendimiento razonable: páginas principales renderizadas en servidor; sin peticiones N+1 evidentes. |
-| RNF-05 | Calidad: lint y typecheck sin errores; tests unitarios de dominio con cobertura ≥ 90 % de líneas en `src/lib/domain/` y en los módulos puros de autenticación (medida con `npm run test:coverage`); E2E de flujos críticos. |
+| RNF-05 | Calidad: lint y typecheck sin errores; tests unitarios de dominio con cobertura ≥ 90 % de líneas en `src/lib/domain/` y en los módulos puros de autenticación y de categorías (medida con `npm run test:coverage`); E2E de flujos críticos. |
 | RNF-06 | CI en GitHub Actions en cada push/PR: lint, typecheck, format:check, tests unitarios, cobertura (`test:coverage`), build, E2E y, de forma **obligatoria**, integración (migraciones, pgTAP, tipos al día y `test:integration`) contra un Supabase local efímero en el runner (nunca contra producción). _(Etapa 2: antes la integración dependía de secretos de un proyecto remoto.)_ |
 | RNF-07 | Despliegue gratuito en Vercel con URL pública; base de datos en Supabase (plan gratuito). |
 | RNF-08 | Código y archivos de agentes publicados en GitHub. |

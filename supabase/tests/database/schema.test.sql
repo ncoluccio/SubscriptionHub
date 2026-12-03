@@ -4,7 +4,10 @@
 -- Se ejecutan contra el Supabase LOCAL como `postgres`, dentro de una transacción
 -- que se deshace al final (no deja datos). Cubren lo que no puede verificarse con los
 -- clientes de usuario de tests/integration/: catálogo (RLS, políticas, privilegios,
--- índices) y el borrado de una cuenta de auth.users con todos sus datos (D3).
+-- índices) y el borrado de una cuenta de auth.users con todos sus datos (D3). Desde
+-- la etapa 4, también las categorías predeterminadas (D16): la función SECURITY
+-- DEFINER del trigger (única excepción), sus privilegios y la reejecución idempotente
+-- de la inicialización, que requiere privilegios de `postgres`.
 -- Sin service_role.
 -- =============================================================================
 begin;
@@ -12,7 +15,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(34);
+select plan(60);
 
 -- -----------------------------------------------------------------------------
 -- Tablas, RLS y FORCE RLS
@@ -73,7 +76,21 @@ select is(
   0::bigint,
   'anon, service_role y PUBLIC no tienen privilegios sobre las tablas'
 );
-select table_privs_are('public', 'categories', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
+-- H3 etapa 4: en categories, UPDATE solo de las columnas name y color (privilegios de
+-- columna); id, user_id, created_at y updated_at no se pueden modificar por la API.
+select table_privs_are('public', 'categories', 'authenticated', array['SELECT', 'INSERT', 'DELETE']);
+select column_privs_are('public', 'categories', 'name', 'authenticated', array['SELECT', 'INSERT', 'UPDATE']);
+select column_privs_are('public', 'categories', 'color', 'authenticated', array['SELECT', 'INSERT', 'UPDATE']);
+select column_privs_are('public', 'categories', 'id', 'authenticated', array['SELECT', 'INSERT']);
+select column_privs_are('public', 'categories', 'user_id', 'authenticated', array['SELECT', 'INSERT']);
+select column_privs_are('public', 'categories', 'created_at', 'authenticated', array['SELECT', 'INSERT']);
+select column_privs_are('public', 'categories', 'updated_at', 'authenticated', array['SELECT', 'INSERT']);
+select is(
+  (select count(*) from information_schema.role_column_grants
+   where table_schema = 'public' and grantee in ('anon', 'service_role', 'PUBLIC')),
+  0::bigint,
+  'anon, service_role y PUBLIC no tienen privilegios de columna'
+);
 select table_privs_are('public', 'subscriptions', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
 select table_privs_are('public', 'payments', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
 select is(
@@ -82,9 +99,74 @@ select is(
   0::bigint,
   'no hay funciones SECURITY DEFINER en public'
 );
+-- D16 (etapa 4): la ÚNICA función SECURITY DEFINER del proyecto es la del trigger de
+-- categorías predeterminadas, en el esquema no expuesto `private`.
+select is(
+  (select array_agg(n.nspname || '.' || p.proname order by p.proname) from pg_proc p
+   join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname in ('public', 'private') and p.prosecdef),
+  array['private.handle_new_user_default_categories']::text[],
+  'la única función SECURITY DEFINER de public/private es private.handle_new_user_default_categories'
+);
 select ok(
   (select proconfig @> array['search_path=""'] from pg_proc where oid = 'public.set_updated_at()'::regprocedure),
   'set_updated_at tiene search_path fijado'
+);
+
+-- -----------------------------------------------------------------------------
+-- Categorías predeterminadas (D16, etapa 4): esquema private, funciones y trigger
+-- -----------------------------------------------------------------------------
+select functions_are('private', array['create_default_categories', 'handle_new_user_default_categories'],
+  'private solo contiene las funciones de categorías predeterminadas');
+select ok(
+  (select bool_and(proconfig @> array['search_path=""']) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'private'),
+  'las funciones de private tienen search_path vacío'
+);
+select is(
+  (select array_agg(distinct pg_get_userbyid(p.proowner)::text) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'private'),
+  array['postgres']::text[],
+  'las funciones de private pertenecen a postgres'
+);
+select is(
+  (select prosecdef from pg_proc where oid = 'private.create_default_categories(uuid)'::regprocedure),
+  false,
+  'create_default_categories es SECURITY INVOKER'
+);
+select ok(
+  not has_function_privilege('anon', 'private.handle_new_user_default_categories()', 'execute')
+  and not has_function_privilege('authenticated', 'private.handle_new_user_default_categories()', 'execute')
+  and not has_function_privilege('service_role', 'private.handle_new_user_default_categories()', 'execute'),
+  'anon, authenticated y service_role no pueden ejecutar la función del trigger'
+);
+select ok(
+  not has_function_privilege('anon', 'private.create_default_categories(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'private.create_default_categories(uuid)', 'execute')
+  and not has_function_privilege('service_role', 'private.create_default_categories(uuid)', 'execute'),
+  'anon, authenticated y service_role no pueden ejecutar create_default_categories'
+);
+select is(
+  (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace,
+     lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+   where n.nspname = 'private' and a.privilege_type = 'EXECUTE' and a.grantee = 0),
+  0::bigint,
+  'PUBLIC no tiene EXECUTE sobre las funciones de private'
+);
+select ok(
+  not has_schema_privilege('anon', 'private', 'usage')
+  and not has_schema_privilege('authenticated', 'private', 'usage')
+  and not has_schema_privilege('service_role', 'private', 'usage'),
+  'anon, authenticated y service_role no tienen USAGE sobre el esquema private'
+);
+select has_trigger('auth', 'users', 'on_auth_user_created_default_categories',
+  'auth.users tiene el trigger de categorías predeterminadas');
+select trigger_is('auth', 'users', 'on_auth_user_created_default_categories',
+  'private', 'handle_new_user_default_categories', 'el trigger llama a private.handle_new_user_default_categories');
+select ok(
+  (select (t.tgtype & 1) = 1 and (t.tgtype & 2) = 0 and (t.tgtype & 4) = 4 and (t.tgtype & 16) = 0
+   from pg_trigger t where t.tgname = 'on_auth_user_created_default_categories'),
+  'el trigger es AFTER INSERT FOR EACH ROW (no se dispara en UPDATE)'
 );
 
 -- -----------------------------------------------------------------------------
@@ -114,6 +196,59 @@ select col_type_is('public', 'payments', 'billing_period', 'date', 'payments.bil
 insert into auth.users (id, aud, role, email, instance_id)
 values ('c3333333-3333-4333-8333-333333333333', 'authenticated', 'authenticated', 'pgtap@example.test',
         '00000000-0000-0000-0000-000000000000');
+-- D16: crear la cuenta crea sus 10 categorías predeterminadas (nombres y colores).
+select results_eq(
+  $$select name, color from public.categories where user_id = 'c3333333-3333-4333-8333-333333333333' order by name$$,
+  $$values ('Almacenamiento', '#64748b'), ('Educación', '#eab308'), ('Entretenimiento', '#ef4444'),
+           ('Gaming', '#f97316'), ('Inteligencia artificial', '#8b5cf6'), ('Música', '#ec4899'),
+           ('Otros', '#64748b'), ('Productividad', '#3b82f6'), ('Salud y bienestar', '#22c55e'),
+           ('Software', '#14b8a6')$$,
+  'una cuenta nueva recibe las 10 categorías predeterminadas'
+);
+-- Idempotente: reejecutar la inicialización (dos veces) no duplica nada.
+select lives_ok(
+  $$select private.create_default_categories('c3333333-3333-4333-8333-333333333333');
+    select private.create_default_categories('c3333333-3333-4333-8333-333333333333')$$,
+  'reejecutar la inicialización no falla'
+);
+select is(
+  (select count(*) from public.categories where user_id = 'c3333333-3333-4333-8333-333333333333'),
+  10::bigint,
+  'reejecutar la inicialización no duplica categorías (on conflict do nothing)'
+);
+-- Una categoría eliminada no se recrea al modificar la cuenta (p. ej. al iniciar
+-- sesión Auth actualiza last_sign_in_at): el trigger solo se dispara en el INSERT.
+delete from public.categories where user_id = 'c3333333-3333-4333-8333-333333333333' and name = 'Otros';
+update auth.users set last_sign_in_at = now(), raw_user_meta_data = '{"x": 1}'::jsonb
+where id = 'c3333333-3333-4333-8333-333333333333';
+select is(
+  (select count(*) from public.categories where user_id = 'c3333333-3333-4333-8333-333333333333' and name = 'Otros'),
+  0::bigint,
+  'una categoría predeterminada eliminada no se recrea al actualizar la cuenta'
+);
+-- Un nombre equivalente sin distinguir mayúsculas evita el duplicado de la predeterminada.
+update public.categories set name = 'MÚSICA'
+where user_id = 'c3333333-3333-4333-8333-333333333333' and name = 'Música';
+select lives_ok(
+  $$select private.create_default_categories('c3333333-3333-4333-8333-333333333333')$$,
+  'reinicializar con un nombre equivalente no falla'
+);
+select is(
+  (select count(*) from public.categories
+   where user_id = 'c3333333-3333-4333-8333-333333333333' and lower(name) = lower('Música')),
+  1::bigint,
+  'la inicialización no duplica un nombre que solo difiere en mayúsculas'
+);
+-- Las cuentas siguientes también reciben las suyas (registros propios, no compartidos).
+insert into auth.users (id, aud, role, email, instance_id)
+values ('c4444444-4444-4444-8444-444444444444', 'authenticated', 'authenticated', 'pgtap2@example.test',
+        '00000000-0000-0000-0000-000000000000');
+select is(
+  (select count(*) from public.categories where user_id = 'c4444444-4444-4444-8444-444444444444'),
+  10::bigint,
+  'cada cuenta recibe sus propias 10 categorías'
+);
+
 insert into public.categories (id, user_id, name, color)
 values ('c3333333-0000-4000-8000-000000000001', 'c3333333-3333-4333-8333-333333333333', 'Pgtap', '#ef4444');
 insert into public.subscriptions (id, user_id, category_id, name, amount, billing_cycle, start_date,

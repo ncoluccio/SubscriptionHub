@@ -8,7 +8,7 @@ import { getAuthNotice } from "../errors";
 import { LOGIN_PATH } from "../routes";
 import { FORGOT_PASSWORD_FIELDS, forgotPasswordSchema } from "../schemas";
 
-import { FormAlert } from "./form-alert";
+import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "./form-field";
 import { SubmitButton } from "./submit-button";
 import { useAuthForm } from "./use-auth-form";

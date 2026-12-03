@@ -44,10 +44,15 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   forbidOnly: Boolean(process.env.CI),
-  reporter: process.env.CI
-    ? [["github"], ["html", { open: "never", outputFolder: "playwright-report-dev" }]]
-    : [["list"], ["html", { open: "never", outputFolder: "playwright-report-dev" }]],
-  use: { baseURL, trace: "retain-on-failure" },
+  // Igual que los E2E (H2 etapa 4): primero el reporter que oculta las contraseñas de
+  // prueba de los resultados, y sin trazas (guardan el valor de los campos y los cuerpos de
+  // las peticiones). Detalle en playwright.config.ts.
+  reporter: [
+    ["./tests/e2e/helpers/redact-secrets-reporter.ts"],
+    process.env.CI ? ["github"] : ["list"],
+    ["html", { open: "never", outputFolder: "playwright-report-dev" }],
+  ],
+  use: { baseURL, trace: "off" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: `node tests/dev/dev-server.mts ${port}`,

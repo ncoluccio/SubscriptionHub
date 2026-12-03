@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { createConfirmedAccount, loginAs, submitLogin, type E2EAccount } from "./helpers/auth";
+import { AUTH_NAVIGATION_TIMEOUT, createConfirmedAccount, loginAs, submitLogin, type E2EAccount } from "./helpers/auth";
 
 const PRIVATE_PAGES = [
   { path: "/dashboard", heading: "Dashboard" },
@@ -38,7 +38,7 @@ test.describe("Protección de rutas", () => {
     await expect(page).toHaveURL(/\/login\?next=%2Fcategories$/);
 
     await submitLogin(page, account);
-    await expect(page).toHaveURL(/\/categories$/);
+    await expect(page).toHaveURL(/\/categories$/, { timeout: AUTH_NAVIGATION_TIMEOUT });
     await expect(page.getByRole("heading", { level: 1, name: "Categorías" })).toBeVisible();
   });
 
@@ -79,7 +79,9 @@ test.describe("Protección de rutas", () => {
       await page.goto(`/login?next=${encodeURIComponent(next)}`);
       await submitLogin(page, account);
 
-      await expect(page).toHaveURL(/^http:\/\/(localhost|127\.0\.0\.1):\d+\/dashboard$/);
+      await expect(page).toHaveURL(/^http:\/\/(localhost|127\.0\.0\.1):\d+\/dashboard$/, {
+        timeout: AUTH_NAVIGATION_TIMEOUT,
+      });
     });
   }
 

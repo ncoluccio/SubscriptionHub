@@ -10,7 +10,7 @@ Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](A
 | 1 | Inicialización técnica | Completada |
 | 2 | Base de datos y seguridad | Completada |
 | 3 | Autenticación | Completada |
-| 4 | Categorías | Pendiente |
+| 4 | Categorías | Completada |
 | 5 | Suscripciones | Pendiente |
 | 6 | Pagos | Pendiente |
 | 7 | Dashboard | Pendiente |
@@ -90,16 +90,23 @@ Criterios de aceptación:
 
 ## Etapa 4 — Categorías
 
-**Objetivo**: CRUD de categorías (RF-02, RN-11, D2).
+**Objetivo**: gestión completa de categorías (RF-02, RN-11, RN-12, D2, D16) con un patrón reutilizable para suscripciones y pagos (ARCHITECTURE §10).
 
-**Rama**: `feature/04-categories` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
+**Rama**: `feature/04-categories` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates). Issue de GitHub: #11.
+
+Tareas (4.1 — Gestión de categorías): módulo `src/features/categories/` (colores, predeterminadas, esquemas, errores, búsqueda/orden, consultas, Server Actions y componentes); diálogos y confirmación compartidos; migración de categorías predeterminadas (trigger en `auth.users`, D16) y seed coherente; tests unitarios, de integración, pgTAP, E2E y del modo dev; documentación.
 
 Criterios de aceptación:
-- [ ] Crear, listar, editar y eliminar con confirmación.
-- [ ] Color elegido de la paleta de RF-02.6; valores fuera de la paleta rechazados en servidor.
-- [ ] Nombre único por usuario (sin distinguir mayúsculas) con error claro.
-- [ ] Una categoría en uso no se puede eliminar: la BD lo rechaza (D2) y la interfaz muestra un mensaje claro indicando que antes hay que reasignar sus suscripciones (p. ej. a "Sin categoría"). Una categoría sin suscripciones se elimina con confirmación.
-- [ ] Tests de esquema y E2E de CRUD pasan.
+- [x] Listado en `/categories` (privada) con solo las categorías propias, nombre, color, número de suscripciones vinculadas (una sola consulta, sin N+1) y acciones; orden alfabético; contador; estados de carga, vacío, error y sin resultados.
+- [x] Buscador por nombre accesible, reflejado en la URL (`?q=`).
+- [x] Crear y editar en diálogos con nombre y color; validación en cliente y servidor (Zod); mensajes de éxito y error en español; el listado se actualiza sin recargar; sin envíos duplicados; se conservan los datos ante errores.
+- [x] Selector de color con la paleta de 9 colores con nombre (RF-02.6), color personalizado hexadecimal y vista previa; hex inválidos y el gris reservado rechazados en servidor.
+- [x] Nombre único por usuario (sin distinguir mayúsculas) con error claro, también ante peticiones simultáneas (la BD es la última barrera); se puede conservar el nombre propio o cambiar solo sus mayúsculas.
+- [x] Una categoría en uso no se puede eliminar: la interfaz lo impide con un mensaje claro (reasignar antes sus suscripciones, p. ej. a "Sin categoría") y la BD lo rechaza (`23503`, D2) con el mismo mensaje si se vincula entre la comprobación y el borrado. Una categoría sin suscripciones se elimina con confirmación.
+- [x] 10 categorías predeterminadas por cuenta nueva, propias, editables y eliminables, sin duplicados (también ante reejecuciones o concurrencia) y nunca recreadas tras eliminarlas (D16).
+- [x] Seguridad: identidad verificada en todas las operaciones; sin acceso a categorías ajenas manipulando ids; `user_id` no modificable; nada sin sesión; RLS sin debilitar; sin claves administrativas en el frontend.
+- [x] Responsive (375 px), accesible (teclado, etiquetas, foco en diálogos) y en español.
+- [x] Tests unitarios (con cobertura ≥ 90 % de los módulos puros de categorías), de integración, pgTAP, E2E y `test:dev` en verde; `db reset` desde cero, `db lint` y tipos al día.
 
 ## Etapa 5 — Suscripciones
 
