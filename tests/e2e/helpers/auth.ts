@@ -12,7 +12,7 @@ import { createClient } from "@supabase/supabase-js";
 
 import { buildTestUserEmail } from "../../integration/helpers/test-users-cleanup";
 import { deleteEmails, extractAuthLink, rebaseAuthLink, resolveMailpitUrl, waitForEmail } from "../../helpers/mailpit";
-import { loadTestEnvFile, resolveSupabaseTestEnv } from "../../helpers/test-env";
+import { loadTestEnvFile, resolveE2EBaseUrl, resolveSupabaseTestEnv } from "../../helpers/test-env";
 
 loadTestEnvFile();
 const env = resolveSupabaseTestEnv(process.env);
@@ -107,8 +107,8 @@ export async function fillSecret(field: Locator, value: string): Promise<void> {
   }, value);
 }
 
-/** Servidor de la suite (mismo valor por defecto que `playwright.config.ts`). */
-const E2E_BASE_URL = process.env.E2E_BASE_URL?.trim() || "http://localhost:3000";
+/** Servidor de la suite (el mismo que `playwright.config.ts`: `resolveE2EBaseUrl`). */
+const E2E_BASE_URL = resolveE2EBaseUrl(process.env);
 
 /**
  * Abre un enlace de correo (con `token_hash`) sin que la URL aparezca en el informe de

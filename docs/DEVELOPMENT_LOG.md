@@ -291,3 +291,17 @@ Notas: Testing actualizó `tests/integration/testing-adversarial.test.ts` (upser
 
 ### 2026-12-03 · Orchestrator · Integración de `fix/pending-minor-findings` (PR #15)
 Comandos: issue #14 creada (menor: valor por defecto de `E2E_BASE_URL` repetido en tres archivos de test); `git push -u origin fix/pending-minor-findings` → OK; PR #15 → `develop` (`Closes #7`, `Closes #12`); CI run 47069689316 sobre `d9d5859` → success (quality ✓; integración ✓: pgTAP PASS; E2E ✓: 62 passed, 0 flaky, log del servidor 0 errores, 14 avisos esperados incluido el aviso H9 `over_email_send_rate_limit` sin datos personales; `test:dev` ✓: 3 passed, log de `next dev` 0 errores; 0 claves ni contraseñas `pw-…` en los logs). `gh pr merge 15 --merge` → `7e5d048`; issues #7 y #12 cerradas a mano. Issues abiertas: #14 (menor).
+
+### 2026-12-03 · Orchestrator · Rama `fix/e2e-base-url-constant` (issue #14)
+Comandos: `git switch -c fix/e2e-base-url-constant origin/develop` → OK (base `006b39b`), a petición del usuario para resolver la issue #14. CI de `develop` tras el PR #16 → success.
+
+### 2026-12-03 · Hallazgos menores · Tarea F.2 · Develop · Iteración 1 · Rama `fix/e2e-base-url-constant`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: grep del valor por defecto → única definición en `tests/helpers/test-env.ts`; lint/typecheck/format:check → OK; `npm run test` → 29 archivos, 599 passed; `test:coverage` → exit 0; `test:integration` → 206 passed; `test:e2e` (3201) ×2 → 62 passed, log 0 errores; `test:dev` → 3 passed; `build` → OK; `db reset` → OK; hash de `.env.local` sin cambios.
+Notas: `DEFAULT_E2E_BASE_URL`, `DEFAULT_E2E_PORT` y `resolveE2EBaseUrl()` en `tests/helpers/test-env.ts`, usados por `playwright.config.ts`, `tests/e2e/global-teardown.ts` y `tests/e2e/helpers/auth.ts`; `tests/e2e/web-server.mts` exige el puerto (Node no puede importar el helper TypeScript); test unitario nuevo.
+
+### 2026-12-03 · Hallazgos menores · Tarea F.2 · Testing · Iteración 1 · Rama `fix/e2e-base-url-constant`
+Resultado: PASS (3 hallazgos menores → issue #17).
+Comandos: verificaciones Git → OK (`main` = `04cda6f`); `npm ci --dry-run` → OK; grep independiente → única definición; `node tests/e2e/web-server.mts` sin argumento → exit 1 con mensaje de uso; lint/format:check/typecheck → OK; `npm run test` → 30 archivos, 608/0; `test:coverage` → exit 0; `test:integration` → 206/0; `test:e2e` (3201) ×2 → 62/0, log 0 errores, puerto 3201; `test:dev` → 3 passed; `build` → OK; `db reset` → OK; secretos → ninguno; hash de `.env.local` sin cambios.
+Informe: docs/test-reports/issue-14-e2e-base-url-iter-1.md
+Notas: test añadido por Testing: `tests/unit/testing-e2e-base-url-single-source.test.ts` (9 tests). Testing dejó un momento dos archivos temporales fuera del repo (`C:\Repositorios\e2e1.tmp` y `/tmp/null`) y los borró; el Orchestrator confirmó que `e2e1.tmp` no existe. Verificación del Orchestrator: comparación de hashes → Testing solo añadió su test y su informe.

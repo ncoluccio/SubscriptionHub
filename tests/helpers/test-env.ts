@@ -14,6 +14,8 @@
  * - `assertAllowedSupabaseTestTarget` exige además que el destino esté identificado
  *   explícitamente como de pruebas (Supabase local o ref en `SUPABASE_TEST_PROJECT_REF`).
  * - `resolveSupabaseTestEnv` aplica ambas: es la que usan los configs de pruebas.
+ * - `resolveE2EBaseUrl` devuelve el servidor de los E2E (`E2E_BASE_URL` o el valor por
+ *   defecto `DEFAULT_E2E_BASE_URL`, única definición, issue #14).
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -35,6 +37,25 @@ const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const HELP = `Copia .env.test.example a ${TEST_ENV_FILE} y complétalo con los datos del entorno Supabase de pruebas (local o proyecto remoto exclusivo para pruebas). Consulta README.md, sección «Pruebas y entornos».`;
 
 export type EnvSource = Record<string, string | undefined>;
+
+/**
+ * Servidor de los E2E cuando no se define `E2E_BASE_URL`. Única definición del valor por
+ * defecto (issue #14): `playwright.config.ts`, `tests/e2e/global-teardown.ts` y
+ * `tests/e2e/helpers/auth.ts` lo obtienen con `resolveE2EBaseUrl`, para que todos
+ * apunten siempre al mismo servidor.
+ */
+export const DEFAULT_E2E_BASE_URL = "http://localhost:3000";
+
+/** Puerto del servidor de los E2E por defecto (derivado de `DEFAULT_E2E_BASE_URL`). */
+export const DEFAULT_E2E_PORT = new URL(DEFAULT_E2E_BASE_URL).port;
+
+/**
+ * URL del servidor de los E2E: `E2E_BASE_URL` sin espacios en los extremos o, si no está
+ * definida o queda vacía, `DEFAULT_E2E_BASE_URL`.
+ */
+export function resolveE2EBaseUrl(env: EnvSource = process.env): string {
+  return env.E2E_BASE_URL?.trim() || DEFAULT_E2E_BASE_URL;
+}
 
 export interface SupabaseTestEnv {
   supabaseUrl: string;

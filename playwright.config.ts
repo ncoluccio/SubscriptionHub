@@ -2,13 +2,13 @@ import { defineConfig, devices } from "@playwright/test";
 
 import { SERVER_LOG_ENV, getServerLogPath } from "./tests/e2e/helpers/server-log";
 import { E2E_WORKERS_ENV, resolveLocalE2EWorkers } from "./tests/e2e/helpers/workers";
-import { loadTestEnvFile, resolveSupabaseTestEnv } from "./tests/helpers/test-env";
+import { DEFAULT_E2E_PORT, loadTestEnvFile, resolveE2EBaseUrl, resolveSupabaseTestEnv } from "./tests/helpers/test-env";
 
 // Los E2E nunca leen .env.local: solo .env.test.local (si existe) o el entorno (CI).
 // El servidor de la app que arranca Playwright tampoco (NODE_ENV=test, ver webServer).
 loadTestEnvFile();
 
-const baseURL = process.env.E2E_BASE_URL?.trim() || "http://localhost:3000";
+const baseURL = resolveE2EBaseUrl(process.env);
 const target = new URL(baseURL);
 // Destino local: Playwright arranca la app y su log se revisa al final (global-teardown).
 const serverLogPath = getServerLogPath(baseURL);
@@ -61,7 +61,7 @@ export default defineConfig({
         // `npm run build` + `npm run start`, copiando la salida de `next start` a
         // test-logs/e2e-server.log: el teardown hace fallar la suite si el servidor
         // registra algún error (Playwright no expone ese log a los tests).
-        command: `node tests/e2e/web-server.mts ${target.port || "3000"}`,
+        command: `node tests/e2e/web-server.mts ${target.port || DEFAULT_E2E_PORT}`,
         url: baseURL,
         reuseExistingServer: false,
         timeout: 300_000,

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 
 import { runTeardownSteps } from "../helpers/teardown-steps";
-import { loadTestEnvFile } from "../helpers/test-env";
+import { loadTestEnvFile, resolveE2EBaseUrl } from "../helpers/test-env";
 
 import { purgeE2EAccounts } from "./global-setup";
 import { findExpectedWarnings, findServerErrors, getServerLogPath } from "./helpers/server-log";
@@ -12,7 +12,7 @@ import { findExpectedWarnings, findServerErrors, getServerLogPath } from "./help
  */
 function checkServerLog(): void {
   loadTestEnvFile();
-  const logPath = getServerLogPath(process.env.E2E_BASE_URL?.trim() || "http://localhost:3000");
+  const logPath = getServerLogPath(resolveE2EBaseUrl(process.env));
   if (!logPath) {
     console.info("[log del servidor E2E] omitido: destino remoto.");
     return;
