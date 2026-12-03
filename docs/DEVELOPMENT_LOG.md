@@ -336,3 +336,6 @@ Resultado: PASS (sin hallazgos).
 Comandos: verificaciones Git → OK; `npm ci --dry-run` → OK; grep de skip/only → 0 usos; lint/format:check/typecheck → OK; `npm run test` → 32 archivos, 665/0/0; `test:coverage` → 100 %; variables en el proceso → 65/0 omitidos; copia aislada con `.env.test.local` sintético → 665/0 omitidos; `test:integration` → 206/0; `test:e2e` (3201) → 62/0/0 flaky, log 0 errores; `test:dev` → 3/0; `build` → OK; secretos → ninguno.
 Informe: docs/test-reports/issue-17-test-server-ports-iter-2.md
 Notas: Testing reescribió el comentario de cabecera de su test. Verificación del Orchestrator: comparación de hashes → Testing solo modificó su test y añadió su informe.
+
+### 2026-12-03 · Orchestrator · Integración de `fix/test-server-ports` (PR #19)
+Comandos: `git push -u origin fix/test-server-ports` → OK; PR #19 → `develop` (`Closes #17`); CI run 47085965846 sobre `a08145b` → success (quality ✓; integración ✓; E2E ✓: 62 passed, log del servidor 0 errores, 20 avisos esperados; `test:dev` ✓: 3 passed, log de `next dev` 0 errores; 0 claves ni contraseñas en los logs). Esta entrada se añade a la rama antes del merge; el merge del PR #19 cierra la issue #17 a mano. Tras el merge no quedan issues abiertas.
