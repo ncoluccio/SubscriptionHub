@@ -2,7 +2,9 @@
 
 import { useState, type ReactNode, type RefObject } from "react";
 
+import { RegisterPaymentDialog } from "@/features/payments/components/register-payment-dialog";
 import type { SubscriptionStatus } from "@/lib/domain/billing";
+import type { IsoDate } from "@/lib/domain/dates";
 
 import type { SubscriptionMutationData } from "../actions";
 import type { CategoryOption, SubscriptionItem } from "../types";
@@ -21,6 +23,8 @@ interface UseSubscriptionDialogsOptions {
   returnToListOnDelete?: boolean;
   /** Elemento que recibe el foco tras eliminar (la tarjeta desaparece). */
   afterDeleteFocus?: RefObject<HTMLElement | null>;
+  /** Hoy en Europe/Madrid calculado en el servidor (diálogo «Registrar pago», H6 etapa 6). */
+  today: IsoDate;
 }
 
 export interface SubscriptionDialogs {
@@ -28,13 +32,16 @@ export interface SubscriptionDialogs {
   openEdit: (subscription: SubscriptionItem) => void;
   openStatus: (subscription: SubscriptionItem, next: SubscriptionStatus) => void;
   openDelete: (subscription: SubscriptionItem) => void;
-  /** Diálogos (formulario, cambio de estado, eliminación) que hay que renderizar. */
+  /** «Registrar pago» de una suscripción activa (etapa 6). */
+  openPayment: (subscription: SubscriptionItem) => void;
+  /** Diálogos (formulario, cambio de estado, eliminación, pago) que hay que renderizar. */
   dialogs: ReactNode;
 }
 
 /**
  * Estado y diálogos compartidos por el listado y el detalle: crear/editar (formulario),
- * pausar/cancelar/reactivar y eliminar. Tras cada operación, la Server Action revalida la
+ * pausar/cancelar/reactivar, eliminar y, desde la etapa 6, «Registrar pago» (diálogo del
+ * módulo de pagos, ARCHITECTURE §12.7). Tras cada operación, la Server Action revalida la
  * ruta y el servidor envía la página actualizada en la misma respuesta.
  */
 export function useSubscriptionDialogs({
@@ -43,6 +50,7 @@ export function useSubscriptionDialogs({
   onOpen,
   returnToListOnDelete = false,
   afterDeleteFocus,
+  today,
 }: UseSubscriptionDialogsOptions): SubscriptionDialogs {
   const [formOpen, setFormOpen] = useState(false);
   // Suscripción que se edita (undefined = crear). Se conserva al cerrar para la animación.
@@ -50,6 +58,9 @@ export function useSubscriptionDialogs({
   const [statusTarget, setStatusTarget] = useState<StatusChangeTarget | null>(null);
   const [deleting, setDeleting] = useState<SubscriptionItem | null>(null);
   const [focusAfterDelete, setFocusAfterDelete] = useState(false);
+  // Suscripción cuyo pago se registra (se conserva al cerrar para la animación).
+  const [paying, setPaying] = useState<SubscriptionItem | null>(null);
+  const [paymentOpen, setPaymentOpen] = useState(false);
 
   function onSuccess(result: SubscriptionMutationData) {
     onMessage(result.message);
@@ -79,6 +90,12 @@ export function useSubscriptionDialogs({
       onOpen?.();
       setFocusAfterDelete(false);
       setDeleting(subscription);
+    },
+    openPayment(subscription) {
+      onOpen?.();
+      setFocusAfterDelete(false);
+      setPaying(subscription);
+      setPaymentOpen(true);
     },
     dialogs: (
       <>
@@ -110,6 +127,19 @@ export function useSubscriptionDialogs({
           }}
           finalFocus={focusAfterDelete ? afterDeleteFocus : undefined}
         />
+        {paying ? (
+          <RegisterPaymentDialog
+            open={paymentOpen}
+            onOpenChange={setPaymentOpen}
+            subscriptions={[paying]}
+            subscriptionId={paying.id}
+            today={today}
+            onSuccess={(result) => {
+              onMessage(result.message);
+              setPaymentOpen(false);
+            }}
+          />
+        ) : null}
       </>
     ),
   };

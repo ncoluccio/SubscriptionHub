@@ -14,10 +14,14 @@ export default defineConfig({
       // redirección, traducción de errores, URL del sitio y atributos de la cookie de sesión),
       // la validación común de formularios y, desde la etapa 4, los módulos puros de
       // categorías (esquemas, errores, búsqueda/orden, paleta y predeterminadas) y, desde la
-      // etapa 5, los de suscripciones (esquemas, errores, filtros/orden, estados y textos).
+      // etapa 5, los de suscripciones (esquemas, errores, filtros/orden, estados y textos) y,
+      // desde la etapa 6, los de pagos (esquemas, errores y filtros/orden). `src/lib/domain/`
+      // incluye `payments.ts` (gasto real registrado); también `src/lib/supabase/fetch-all.ts`
+      // (lectura paginada completa de listados, H1 etapa 6).
       include: [
         "src/lib/domain/**/*.{ts,tsx}",
         "src/lib/validation.ts",
+        "src/lib/supabase/fetch-all.ts",
         "src/features/auth/schemas.ts",
         "src/features/auth/routes.ts",
         "src/features/auth/errors.ts",
@@ -32,6 +36,10 @@ export default defineConfig({
         "src/features/subscriptions/filters.ts",
         "src/features/subscriptions/status.ts",
         "src/features/subscriptions/labels.ts",
+        // Etapa 6: módulos puros de pagos.
+        "src/features/payments/schemas.ts",
+        "src/features/payments/errors.ts",
+        "src/features/payments/filters.ts",
         "src/lib/site-url.ts",
         "src/lib/supabase/cookie-options.ts",
       ],

@@ -2,6 +2,13 @@
  * Tests añadidos por Testing (etapa 2, iteración 1): ataques adicionales vía API
  * (upsert sobre ids ajenos, embebidos y filtros `or`) y casos límite de D5 que la
  * suite de Develop no cubría. Mismas reglas: clientes reales, relectura del estado.
+ *
+ * Etapa 6 (Testing, iteración 1): los pagos ya no se pueden borrar (D18, `delete` → 42501)
+ * ni se puede borrar una suscripción con pagos o una categoría en uso, así que la limpieza
+ * de cada test usa `deleteDeletableUserData` (lo demás lo borra en cascada la limpieza de
+ * cuentas del globalSetup) y cada test crea su propia categoría, suscripción y pago.
+ * `insertPayment` registra el pago con la RPC, que avanza `next_billing_date` y cambia
+ * `updated_at`: la suscripción de referencia se relee después del pago.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -10,12 +17,14 @@ import type { Tables } from "@/types/database";
 import {
   createTestUser,
   deleteAllUserData,
+  deleteDeletableUserData,
   expectPgError,
   insertCategory,
   insertPayment,
   insertSubscription,
   PG,
   readById,
+  readSubscription,
   subscriptionInput,
   type TestUser,
   unique,
@@ -35,15 +44,14 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  for (const user of [ana, bruno]) {
-    for (const table of ["payments", "subscriptions", "categories"] as const) {
-      const { error } = await user.client.from(table).delete().eq("user_id", user.id);
-      if (error) throw new Error(`Limpieza de ${table} fallida: ${error.message}`);
-    }
-  }
+  for (const user of [ana, bruno]) await deleteDeletableUserData(user);
   anaCategory = await insertCategory(ana);
-  anaSubscription = await insertSubscription(ana, { category_id: anaCategory.id });
-  anaPayment = await insertPayment(ana, anaSubscription.id, { amount: 12.99 });
+  const created = await insertSubscription(ana, { category_id: anaCategory.id });
+  anaPayment = await insertPayment(ana, created.id, { amount: 12.99 });
+  // El pago avanza next_billing_date y updated_at: se compara con la fila releída.
+  const reread = await readSubscription(ana.client, created.id);
+  if (!reread) throw new Error("No se pudo releer la suscripción de Ana tras el pago");
+  anaSubscription = reread;
   brunoSubscription = await insertSubscription(bruno);
 });
 

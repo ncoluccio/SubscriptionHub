@@ -57,15 +57,29 @@ export async function addSubscription(
   return data;
 }
 
-/** Registra un pago de la suscripción (fixture; el registro de pagos llega en la etapa 6). */
-export async function addPayment(client: UserClient, subscription: Tables<"subscriptions">): Promise<void> {
-  const { error } = await client.from("payments").insert({
-    subscription_id: subscription.id,
-    amount: subscription.amount,
-    payment_date: subscription.start_date,
-    billing_period: subscription.start_date,
-  });
-  if (error) throw new Error(`No se pudo crear el pago de prueba: ${error.message}`);
+/**
+ * Registra (fixture) el pago de la renovación pendiente de la suscripción con la misma
+ * función que usa la app (`register_subscription_payment`, etapa 6; los inserts directos
+ * en `payments` se rechazan): periodo = `next_billing_date` almacenada, importe = precio
+ * actual y fecha de pago = hoy (o la fecha indicada). La suscripción debe estar activa y
+ * `subscription` reflejar su renovación pendiente actual. Devuelve la nueva renovación.
+ */
+export async function addPayment(
+  client: UserClient,
+  subscription: Tables<"subscriptions">,
+  { amount, paymentDate, notes }: { amount?: number; paymentDate?: string; notes?: string } = {},
+): Promise<{ paymentId: string; nextBillingDate: string }> {
+  const { data, error } = await client
+    .rpc("register_subscription_payment", {
+      p_subscription_id: subscription.id,
+      p_billing_period: subscription.next_billing_date,
+      p_amount: amount ?? subscription.amount,
+      p_payment_date: paymentDate ?? todayInMadrid(),
+      p_notes: notes,
+    })
+    .single();
+  if (error) throw new Error(`No se pudo registrar el pago de prueba: ${error.message}`);
+  return { paymentId: data.payment_id, nextBillingDate: data.next_billing_date };
 }
 
 /** Suscripción del usuario por nombre exacto (o `null`). */
@@ -94,7 +108,8 @@ export async function visibleSubscriptionNames(page: Page): Promise<string[]> {
 export async function chooseSubscriptionAction(
   page: Page,
   name: string,
-  action: "Ver detalle" | "Editar" | "Pausar" | "Cancelar" | "Reactivar" | "Eliminar",
+  action:
+    "Ver detalle" | "Ver historial" | "Registrar pago" | "Editar" | "Pausar" | "Cancelar" | "Reactivar" | "Eliminar",
 ): Promise<void> {
   await page.getByRole("button", { name: `Acciones de ${name}`, exact: true }).click();
   await page.getByRole("menuitem", { name: action, exact: true }).click();

@@ -1,11 +1,12 @@
 "use client";
 
-import { Ban, Pause, Pencil, Play, Trash2 } from "lucide-react";
+import { Ban, Pause, Pencil, Play, Receipt, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { FormAlert } from "@/components/shared/form-alert";
 import { Button } from "@/components/ui/button";
 import type { SubscriptionStatus } from "@/lib/domain/billing";
+import type { IsoDate } from "@/lib/domain/dates";
 
 import { STATUS_ACTION_LABELS, getStatusTransitions } from "../status";
 import type { CategoryOption, SubscriptionItem } from "../types";
@@ -17,24 +18,34 @@ const STATUS_ICONS: Record<SubscriptionStatus, typeof Play> = { active: Play, pa
 interface SubscriptionDetailActionsProps {
   subscription: SubscriptionItem;
   categories: CategoryOption[];
+  /** Hoy en Europe/Madrid calculado en el servidor (diálogo «Registrar pago»). */
+  today: IsoDate;
 }
 
 /**
- * Acciones del detalle: editar, cambiar de estado y eliminar, con los mismos diálogos que
- * el listado. Tras eliminar, el servidor redirige al listado.
+ * Acciones del detalle: registrar pago (solo activas), editar, cambiar de estado y
+ * eliminar, con los mismos diálogos que el listado. Tras eliminar, el servidor redirige al
+ * listado.
  */
-export function SubscriptionDetailActions({ subscription, categories }: SubscriptionDetailActionsProps) {
+export function SubscriptionDetailActions({ subscription, categories, today }: SubscriptionDetailActionsProps) {
   const [message, setMessage] = useState<string | null>(null);
   const dialogs = useSubscriptionDialogs({
     categories,
     onMessage: setMessage,
     onOpen: () => setMessage(null),
     returnToListOnDelete: true,
+    today,
   });
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
+        {subscription.status === "active" ? (
+          <Button onClick={() => dialogs.openPayment(subscription)}>
+            <Receipt aria-hidden="true" />
+            Registrar pago
+          </Button>
+        ) : null}
         <Button variant="outline" onClick={() => dialogs.openEdit(subscription)}>
           <Pencil aria-hidden="true" />
           Editar

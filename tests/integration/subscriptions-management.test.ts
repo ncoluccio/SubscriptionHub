@@ -74,8 +74,9 @@ describe("listado: una sola consulta con categoría y número de pagos", () => {
     const category = await insertCategory(ana, { name: unique("Vídeo"), color: "#ef4444" });
     const withCategory = await insertSubscription(ana, { category_id: category.id });
     const withoutCategory = await insertSubscription(ana, { category_id: null });
+    // Dos renovaciones consecutivas (cada pago abona la renovación pendiente y la avanza).
     await insertPayment(ana, withCategory.id);
-    await insertPayment(ana, withCategory.id, { billing_period: "2026-02-28", payment_date: "2026-02-28" });
+    await insertPayment(ana, withCategory.id);
 
     const list = await listOwn(ana.client, ana.id);
 
@@ -393,33 +394,44 @@ describe("eliminación (RF-03.5, D3)", () => {
   });
 
   it("con pagos: la comprobación previa los cuenta y la BD rechaza el borrado (23503) sin perder nada", async () => {
-    const subscription = await insertSubscription(ana);
-    const payment = await insertPayment(ana, subscription.id);
+    const created = await insertSubscription(ana);
+    const payment = await insertPayment(ana, created.id);
+    // El pago avanza la renovación (etapa 6): se compara con la fila tras registrarlo.
+    const subscription = await readSubscription(ana.client, created.id);
 
     const check = await ana.client
       .from("subscriptions")
       .select("id, payments(count)")
-      .eq("id", subscription.id)
+      .eq("id", created.id)
       .eq("user_id", ana.id)
       .maybeSingle();
     expect(check.data?.payments).toEqual([{ count: 1 }]);
 
-    const { error } = await ana.client.from("subscriptions").delete().eq("id", subscription.id).eq("user_id", ana.id);
+    const { error } = await ana.client.from("subscriptions").delete().eq("id", created.id).eq("user_id", ana.id);
 
     expectPgError(error, PG.foreignKeyViolation);
-    expect(await readSubscription(ana.client, subscription.id)).toEqual(subscription);
+    expect(await readSubscription(ana.client, created.id)).toEqual(subscription);
     expect(await readPayment(ana.client, payment.id)).toEqual(payment);
   });
 
-  it("tras eliminar sus pagos sí se puede eliminar", async () => {
+  // Etapa 6 (D18): sin eliminación de pagos, una suscripción con pagos solo se puede cancelar.
+  it("sus pagos no se pueden eliminar (42501), así que solo se puede cancelar", async () => {
     const subscription = await insertSubscription(ana);
     const payment = await insertPayment(ana, subscription.id);
-    await ana.client.from("payments").delete().eq("id", payment.id);
+    const removal = await ana.client.from("payments").delete().eq("id", payment.id);
+    expectPgError(removal.error, PG.insufficientPrivilege);
 
     const { error } = await ana.client.from("subscriptions").delete().eq("id", subscription.id);
+    expectPgError(error, PG.foreignKeyViolation);
+    expect(await readPayment(ana.client, payment.id)).toEqual(payment);
 
-    expect(error).toBeNull();
-    expect(await readSubscription(ana.client, subscription.id)).toBeNull();
+    const cancel = await ana.client
+      .from("subscriptions")
+      .update({ status: "cancelled", cancelled_at: new Date().toISOString() })
+      .eq("id", subscription.id);
+    expect(cancel.error).toBeNull();
+    expect(await readSubscription(ana.client, subscription.id)).toMatchObject({ status: "cancelled" });
+    expect(await readPayment(ana.client, payment.id)).toEqual(payment);
   });
 
   it("una id inexistente no elimina nada", async () => {

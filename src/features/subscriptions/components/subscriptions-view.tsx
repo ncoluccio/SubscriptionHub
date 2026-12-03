@@ -50,6 +50,7 @@ export function SubscriptionsView({ subscriptions, categories, initialFilters, t
     onMessage: setMessage,
     onOpen: () => setMessage(null),
     afterDeleteFocus: newButtonRef,
+    today,
   });
 
   const visible = applySubscriptionFilters(subscriptions, filters);

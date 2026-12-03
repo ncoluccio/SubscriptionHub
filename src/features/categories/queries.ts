@@ -8,6 +8,7 @@
  * `subscriptions(count)` de PostgREST (agregado por categoría en una sola petición,
  * sin N+1), que también pasa por RLS.
  */
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 
 import { getCategoryErrorMessage } from "./errors";
@@ -19,11 +20,16 @@ export type QueryResult<TData> = { ok: true; data: TData } | { ok: false; error:
 /** Categorías del usuario, ordenadas alfabéticamente, con su número de suscripciones. */
 export async function listCategories(userId: string): Promise<QueryResult<CategoryListItem[]>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("categories")
-    .select("id, name, color, subscriptions(count)")
-    .eq("user_id", userId)
-    .order("name", { ascending: true });
+  // Listado completo (H1 etapa 6): paginado por encima de `max_rows` con orden total.
+  const { data, error } = await fetchAllRows((from, to) =>
+    supabase
+      .from("categories")
+      .select("id, name, color, subscriptions(count)", { count: "exact" })
+      .eq("user_id", userId)
+      .order("name", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
 
   if (error) return { ok: false, error: getCategoryErrorMessage(error, "list").message };
 

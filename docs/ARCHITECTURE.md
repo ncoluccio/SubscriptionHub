@@ -39,10 +39,12 @@ src/
     (app)/layout.tsx                 # shell autenticado (verifica la sesión): navegación, cabecera, logout
     (app)/dashboard/page.tsx
     (app)/subscriptions/page.tsx     # listado + totales + búsqueda/filtros; crear/editar en diálogos (§11)
-    (app)/subscriptions/[id]/page.tsx       # detalle (+ pagos en la etapa 6)
+    (app)/subscriptions/[id]/page.tsx       # detalle + historial de pagos de la suscripción (§12)
     (app)/subscriptions/[id]/not-found.tsx  # "Suscripción no encontrada"
     (app)/categories/page.tsx
-    (app)/payments/page.tsx          # historial global
+    (app)/payments/page.tsx          # historial global: «Gasto real registrado», filtros en la URL, registrar pago (§12)
+    (app)/payments/[id]/page.tsx     # detalle de un pago
+    (app)/payments/[id]/not-found.tsx       # "Pago no encontrado"
     auth/confirm/route.ts            # callback de los enlaces de correo (verifyOtp)
     auth/signout/route.ts            # cierre de sesión (POST)
     layout.tsx  page.tsx (redirige a /dashboard o /login)  not-found.tsx  error.tsx
@@ -54,11 +56,11 @@ src/
     auth/        actions.ts schemas.ts routes.ts errors.ts session.ts components/
     categories/  actions.ts queries.ts schemas.ts errors.ts filters.ts colors.ts defaults.ts types.ts components/  (§10)
     subscriptions/ actions.ts queries.ts schemas.ts errors.ts filters.ts status.ts labels.ts types.ts components/  (§11)
-    payments/    actions.ts queries.ts schemas.ts components/
+    payments/    actions.ts queries.ts schemas.ts errors.ts filters.ts types.ts components/  (§12)
     dashboard/   queries.ts components/ (charts, stats, upcoming)
   lib/
     supabase/    env.ts server.ts client.ts proxy.ts (updateSession)
-    domain/      billing.ts money.ts dates.ts   # puro, sin I/O
+    domain/      billing.ts money.ts dates.ts payments.ts   # puro, sin I/O
     validation.ts                    # validateInput + FieldErrors: validación Zod común de formularios (etapa 4)
     site-url.ts  utils.ts
   types/database.ts                  # tipos generados desde el esquema (npm run db:types; no editar a mano)
@@ -71,6 +73,7 @@ supabase/
   tests/database/                    # tests pgTAP (npm run test:db)
 tests/
   unit/            # Vitest: dominio, esquemas
+  fixtures/        # datos compartidos entre suites (renewal-parity.ts: paridad TS/SQL, §12.10)
   integration/     # Vitest: integridad y RLS contra el Supabase local de pruebas (helpers/ incluido)
   e2e/             # Playwright (helpers/, globalSetup/globalTeardown de limpieza y revisión del log del servidor, web-server.mts)
   helpers/         # infraestructura de pruebas (test-env.ts: guardia del entorno; mailpit.ts: correos del Supabase local)
@@ -79,7 +82,7 @@ docs/
 .github/workflows/ci.yml
 ```
 
-Reglas de dependencia: `app → features → lib`. `lib/domain` no importa nada de React, Next ni Supabase. Un feature no importa de otro feature salvo sus `queries`/`schemas` públicos.
+Reglas de dependencia: `app → features → lib`. `lib/domain` no importa nada de React, Next ni Supabase. Un feature no importa de otro feature salvo sus `queries`/`schemas` públicos. Excepciones documentadas: `ColorSwatch`/`UNCATEGORIZED_COLOR` de categorías (§11.1) y, en la etapa 6, el diálogo `RegisterPaymentDialog` de pagos, que usan las acciones de suscripciones (§12.1).
 
 ## 3. Modelo de datos
 
@@ -199,35 +202,38 @@ Check de tabla (RN-09): `check ((status = 'cancelled') = (cancelled_at is not nu
 
 Restricciones e índices: `unique (subscription_id, billing_period)` (un pago por renovación; también soporte de la FK compuesta) e índice `(user_id, payment_date desc)` (historial global).
 
-La regla "fecha no futura" (RN-10) se valida en Zod con la fecha de `Europe/Madrid`; no se pone `check` en BD para evitar problemas de zona horaria (y porque `current_date` no es inmutable). Sin `updated_at`: los pagos no se editan en la aplicación (RF-04: se registran y se eliminan).
+La regla "fecha no futura" (RN-10) se valida en Zod con la fecha de `Europe/Madrid`; no se pone `check` en BD para evitar problemas de zona horaria (y porque `current_date` no es inmutable). Sin `updated_at`: los pagos no se editan en la aplicación (RF-04: se registran y se eliminan). _(Etapa 6: la función `register_subscription_payment` comprueba además en la BD la fecha no futura con el "hoy" de `Europe/Madrid`, la fecha no anterior al inicio y la renovación pendiente (D17); los pagos ya no se eliminan ni se editan (D18). §12.)_
 
 ### Integridad referencial y borrados
 
 | Operación | Resultado | Mecanismo |
 |---|---|---|
 | Borrar una categoría usada por alguna suscripción | Rechazado (`23503`) | FK compuesta NO ACTION (D2). El usuario debe reasignar antes sus suscripciones (p. ej. a "Sin categoría") |
-| Borrar una suscripción con pagos | Rechazado (`23503`) | FK compuesta NO ACTION (D3). El usuario la cancela o elimina antes sus pagos explícitamente |
+| Borrar una suscripción con pagos | Rechazado (`23503`) | FK compuesta NO ACTION (D3). El usuario la cancela (desde la etapa 6, D18, los pagos no se pueden eliminar: solo se puede cancelar) |
+| Escribir en `payments` directamente (insert, update o delete) | Rechazado (`42501`) | Etapa 6 (D18): `authenticated` solo tiene `select`; los pagos se registran con `register_subscription_payment` (D17) |
 | Asociar una categoría o una suscripción de otro usuario | Rechazado | RLS (`42501`) y, además, la FK compuesta exige el mismo `user_id` |
 | Borrar la cuenta (`auth.users`) | Borra en cascada categorías, suscripciones y pagos | `ON DELETE CASCADE` en los tres `user_id`; NO ACTION se comprueba al final de la sentencia |
 
 ### Seguridad (RLS y privilegios)
 
 - `enable row level security` y `force row level security` en las tres tablas.
-- Privilegios mínimos: `revoke all` a `public`, `anon`, `authenticated` y `service_role`; `grant select, insert, update, delete` solo a `authenticated`. Desde la etapa 4, en `categories` el `insert` y el `update` son por columnas: `authenticated` solo puede indicar `user_id`, `name` y `color` al crear (migración `20261203120000_categories_insert_columns.sql`, H4 issue #12; `id`, `created_at` y `updated_at` toman siempre su valor por defecto) y solo puede actualizar `name` y `color` (migración `20261202130000_categories_update_columns.sql`, H3); detalle en §10.6. Desde la etapa 5, también `subscriptions` (migración `20261204120000_subscriptions_columns.sql`, §11.7): `insert` de `user_id`, `category_id`, `name`, `description`, `website_url`, `amount`, `billing_cycle`, `status`, `start_date`, `billing_anchor_day`, `next_billing_date` y `cancelled_at`, y `update` de las mismas salvo `user_id` (nunca `id`, `currency`, `created_at` ni `updated_at`). **Directriz para toda tabla nueva o modificada (etapa 6: `payments`)**: sin `insert` ni `update` de tabla para `authenticated`; `grant insert (<columnas que el usuario puede indicar>)` y `grant update (<columnas editables>)`, nunca `id`, `created_at` ni `updated_at` (y `user_id` solo en `insert`, protegido por RLS). `anon` no tiene ningún privilegio (sin sesión, cualquier operación falla con `42501`). `config.jsonc` fija `api.auto_expose_new_tables = false` para que en local ninguna tabla se exponga sin GRANT explícito.
+- Privilegios mínimos: `revoke all` a `public`, `anon`, `authenticated` y `service_role`; `grant select, insert, update, delete` solo a `authenticated`. Desde la etapa 4, en `categories` el `insert` y el `update` son por columnas: `authenticated` solo puede indicar `user_id`, `name` y `color` al crear (migración `20261203120000_categories_insert_columns.sql`, H4 issue #12; `id`, `created_at` y `updated_at` toman siempre su valor por defecto) y solo puede actualizar `name` y `color` (migración `20261202130000_categories_update_columns.sql`, H3); detalle en §10.6. Desde la etapa 5, también `subscriptions` (migración `20261204120000_subscriptions_columns.sql`, §11.7): `insert` de `user_id`, `category_id`, `name`, `description`, `website_url`, `amount`, `billing_cycle`, `status`, `start_date`, `billing_anchor_day`, `next_billing_date` y `cancelled_at`, y `update` de las mismas salvo `user_id` (nunca `id`, `currency`, `created_at` ni `updated_at`). Desde la etapa 6 (D17, D18, migración `20261205120000_register_subscription_payment.sql`), en `payments` `authenticated` **solo tiene `select`**: no puede insertar, actualizar ni borrar directamente (`42501`); los pagos se registran exclusivamente con la función `public.register_subscription_payment` (§12.3). **Directriz para toda tabla nueva o modificada**: sin `insert` ni `update` de tabla para `authenticated`; `grant insert (<columnas que el usuario puede indicar>)` y `grant update (<columnas editables>)`, nunca `id`, `created_at` ni `updated_at` (y `user_id` solo en `insert`, protegido por RLS). `anon` no tiene ningún privilegio (sin sesión, cualquier operación falla con `42501`). `config.jsonc` fija `api.auto_expose_new_tables = false` para que en local ninguna tabla se exponga sin GRANT explícito.
 - Una política por operación y tabla, `to authenticated`:
 
 | Tabla | select (`using`) | insert (`with check`) | update (`using` / `with check`) | delete (`using`) |
 |---|---|---|---|---|
 | categories | `user_id = (select auth.uid())` | `user_id = (select auth.uid())` | propio / propio | propio |
 | subscriptions | propio | propio **y** (`category_id is null` o la categoría es propia) | propio / propio **y** categoría propia o null | propio |
-| payments | propio | propio **y** la suscripción es propia | propio / propio **y** suscripción propia | propio |
+| payments | propio | propio **y** la suscripción es propia ¹ | propio / propio **y** suscripción propia ¹ | propio ¹ |
+
+¹ Etapa 6: las políticas de `insert`, `update` y `delete` de `payments` **se conservan** aunque `authenticated` ya no tenga esos privilegios (D18): son defensa en profundidad si alguien volviera a conceder un privilegio por error (seguirían exigiendo la propiedad), y quitarlas no aporta seguridad. pgTAP comprueba los privilegios y las políticas.
 
 "Propio" = `user_id = (select auth.uid())` (el `select` evita reevaluar `auth.uid()` por fila). El `with check` de update impide transferir la propiedad (cambiar `user_id`). Condiciones de propiedad cruzada (RN-12):
 
 - `subscriptions`: `category_id is null or exists (select 1 from public.categories c where c.id = subscriptions.category_id and c.user_id = (select auth.uid()))`.
 - `payments`: `exists (select 1 from public.subscriptions s where s.id = payments.subscription_id and s.user_id = (select auth.uid()))`.
 
-Función y triggers: `public.set_updated_at()` (`security invoker`, `set search_path = ''`, sin `EXECUTE` para `public`, `anon` ni `authenticated`) con los triggers `categories_set_updated_at` y `subscriptions_set_updated_at` (`before update`). En `public` no hay funciones `SECURITY DEFINER`. Desde la etapa 4 (D16, §10.5) existe **una única** función `SECURITY DEFINER` en todo el proyecto, `private.handle_new_user_default_categories()`, en el esquema `private` (no expuesto por la API), con `search_path` vacío, propiedad de `postgres` y sin `EXECUTE` para `public`, `anon`, `authenticated` ni `service_role`; la llama el trigger `on_auth_user_created_default_categories` (`after insert on auth.users`) para crear las categorías predeterminadas, junto con `private.create_default_categories(uuid)` (`security invoker`, mismas restricciones).
+Función y triggers: `public.set_updated_at()` (`security invoker`, `set search_path = ''`, sin `EXECUTE` para `public`, `anon` ni `authenticated`) con los triggers `categories_set_updated_at` y `subscriptions_set_updated_at` (`before update`). En `public` no hay funciones `SECURITY DEFINER`. Desde la etapa 4 (D16, §10.5) existe **una única** función `SECURITY DEFINER` en todo el proyecto, `private.handle_new_user_default_categories()`, en el esquema `private` (no expuesto por la API), con `search_path` vacío, propiedad de `postgres` y sin `EXECUTE` para `public`, `anon`, `authenticated` ni `service_role`; la llama el trigger `on_auth_user_created_default_categories` (`after insert on auth.users`) para crear las categorías predeterminadas, junto con `private.create_default_categories(uuid)` (`security invoker`, mismas restricciones). Desde la etapa 6 (D17, §12.3) hay **una segunda**, `public.register_subscription_payment(...)`: `SECURITY DEFINER` con `search_path` vacío, propiedad de `postgres`, `EXECUTE` **solo** para `authenticated` (revocado a `public`, `anon` y `service_role`); toma la identidad de `auth.uid()` y solo opera sobre suscripciones de ese usuario. Usa `private.add_billing_period(date, billing_cycle, smallint)` (`security invoker`, inmutable, sin `EXECUTE` para los roles de la API).
 
 ## 4. Autenticación (etapa 3)
 
@@ -356,6 +362,7 @@ export async function createSubscription(input: unknown): Promise<ActionResult<S
 - `billing.ts`: `annualCostCents(amountCents, cycle)` (entero, RN-01), `monthlyFromAnnualCents(annualCents)` (divide entre 12 y redondea half-up; solo para mostrar, RN-04), `summarizeSpending`/`summarizeSubscriptions` (suma de costes anuales de las `active`, total y por categoría, RN-02, RN-03), `getAnchorDay`, `getRenewalDate(startDate, cycle, n)` (RN-05/RN-06 desde el ancla), `isOnBillingCalendar`, `proposeNextBillingDate(startDate, cycle, today)` (primera fecha del calendario ≥ hoy y > inicio), `nearestBillingDate` (sugerencia del error) y `getRenewalIndicator(status, date, today)` (`null` si no es `active`, RN-07). **La fecha almacenada no se avanza al mostrarla** (etapa 5, §11.4): sustituye al antiguo `getNextRenewalDate(..., today)` previsto para avanzarla.
 - Regla de agregación (RN-04): se suman siempre costes anuales en céntimos enteros y se divide entre 12 una sola vez, sobre el total, al mostrar. Nunca se suman equivalentes mensuales ya redondeados. El mensual por categoría se redondea por separado, así que la suma de las barras puede diferir del total mensual en hasta 1 céntimo por categoría; el total es la referencia (RN-03).
 - `dates.ts`: fechas como texto `YYYY-MM-DD` con aritmética en UTC (independiente de la zona del proceso): `todayInMadrid(now?)`, `addMonthsClamped`, `addDays`, `daysBetween`, `monthsBetween`, `compareIsoDates`, `formatDate` (`dd/mm/aaaa`).
+- Etapa 6: `billing.ts` añade `nextBillingDateAfter(billingPeriod, cycle, anchorDay)` (renovación siguiente a la abonada; solo para **previsualizar**: la fecha la decide la BD con `private.add_billing_period`, con paridad comprobada, §12.10). `payments.ts`: `sumPaymentsCents`, `isDateInRange`, `paymentsInRange`, `sumPaymentsInRange` y `summarizePayments(payments, today)` (pagado este mes, este año, total y número de pagos; sumas en céntimos enteros).
 
 ## 6. Tema, idioma y UI
 
@@ -446,7 +453,7 @@ Ya no hay secretos de Supabase en GitHub: CI no depende de ningún proyecto remo
 ### 9.5 Tests de base de datos
 
 - `npm run test:integration` (`tests/integration/`): integridad y seguridad con clientes reales (dos usuarios autenticados y un cliente anónimo, clave publicable). Ver `TESTING_GUIDELINES.md` §3.
-- `npm run test:db` (`supabase/tests/database/*.test.sql`, pgTAP): se ejecuta como `postgres` dentro de una transacción que se deshace; verifica catálogo (RLS y FORCE RLS, políticas por operación solo para `authenticated`, privilegios de `anon`/`service_role`, ninguna función `SECURITY DEFINER` en `public` y, desde la etapa 4, que la única de `public`/`private` es la del trigger de categorías predeterminadas, con `search_path` vacío, propiedad de `postgres` y sin `EXECUTE` ni `USAGE` del esquema para los roles de la API; índices, enums) y lo que requiere privilegios: que borrar una cuenta de `auth.users` con categorías, suscripciones y pagos funciona en cascada, que borrar una categoría usada o una suscripción con pagos falla y que crear una cuenta crea sus 10 categorías predeterminadas, que reejecutar la inicialización no duplica nada y que una predeterminada eliminada no se recrea al actualizar la cuenta (D16). Sin `service_role`.
+- `npm run test:db` (`supabase/tests/database/*.test.sql`, pgTAP): se ejecuta como `postgres` dentro de una transacción que se deshace; verifica catálogo (RLS y FORCE RLS, políticas por operación solo para `authenticated`, privilegios de `anon`/`service_role`, ninguna función `SECURITY DEFINER` en `public` y, desde la etapa 4, que la única de `public`/`private` es la del trigger de categorías predeterminadas, con `search_path` vacío, propiedad de `postgres` y sin `EXECUTE` ni `USAGE` del esquema para los roles de la API —desde la etapa 6, más `public.register_subscription_payment` (D17), con `EXECUTE` solo para `authenticated`; `payments_register.test.sql` prueba además su atomicidad con un trigger temporal que fuerza el fallo de la actualización—; índices, enums) y lo que requiere privilegios: que borrar una cuenta de `auth.users` con categorías, suscripciones y pagos funciona en cascada, que borrar una categoría usada o una suscripción con pagos falla y que crear una cuenta crea sus 10 categorías predeterminadas, que reejecutar la inicialización no duplica nada y que una predeterminada eliminada no se recrea al actualizar la cuenta (D16). Sin `service_role`.
 
 ### 9.6 Decisiones de modelo de datos (etapa 2)
 
@@ -463,7 +470,7 @@ Requisitos fijados por el usuario en la etapa 2; prevalecen sobre el modelo apro
 | D6 | `description text null` (≤ 500, sustituye a `notes`) y `website_url text null` (≤ 2048, `http`/`https`) en `subscriptions`. Se mantienen `cancelled_at`, la check RN-09 y el nombre `char_length(trim(name)) between 1 and 100` | Datos pedidos por el usuario. Solo se aceptan esquemas http/https para que un enlace no pueda ser `javascript:` |
 | D7 | `payments`: `id`, `user_id`, `subscription_id`, `amount numeric(10,2)` (> 0, ≤ 99.999,99), `payment_date date` (sustituye `paid_at`), `billing_period date`, `notes` (≤ 500), `created_at`. `unique (subscription_id, billing_period)`. Sin `updated_at` | Se mantiene `user_id`: simplifica las políticas RLS (sin subconsulta para leer) y es parte de la FK compuesta que garantiza la misma propiedad que la suscripción. El importe es histórico (no cambia si cambia el precio). La unicidad impide registrar dos pagos para la misma renovación. Los pagos no se editan (RF-04), así que `updated_at` no aporta. El límite superior (≤ 99.999,99) es un añadido por coherencia con las suscripciones. RN-10 sigue en Zod |
 | D8 | `categories`: nombre `char_length(trim(name)) between 1 and 50`, color `^#[0-9a-f]{6}$`, único `(user_id, lower(name))`, `updated_at` con trigger | Ya aprobado; la paleta concreta (RF-02.6) se valida en Zod para poder cambiarla sin migración. Etapa 4: Zod admite además colores personalizados (§10.3), sin cambiar la BD |
-| D9 | RLS + FORCE RLS en las 3 tablas; políticas separadas por operación para `authenticated` con `user_id = (select auth.uid())` en `using` y `with check`; propiedad cruzada (RN-12); sin privilegios para `anon` (ni `service_role`); sin `SECURITY DEFINER`; `user_id default auth.uid()`; trigger `set_updated_at` con `search_path` vacío | Mínimo privilegio. `FORCE` no rompe nada: las migraciones y el seed se ejecutan con roles con `BYPASSRLS` (`postgres`, `supabase_admin`) y las comprobaciones de FK no pasan por RLS; aporta defensa en profundidad si en el futuro el propietario fuera un rol sin `BYPASSRLS`. Retirar los privilegios a `service_role` hace que, aunque se filtrara su clave, no pueda leer estas tablas por la API (el proyecto no la usa). Etapa 4: "sin `SECURITY DEFINER`" tiene una única excepción acotada, D16 |
+| D9 | RLS + FORCE RLS en las 3 tablas; políticas separadas por operación para `authenticated` con `user_id = (select auth.uid())` en `using` y `with check`; propiedad cruzada (RN-12); sin privilegios para `anon` (ni `service_role`); sin `SECURITY DEFINER`; `user_id default auth.uid()`; trigger `set_updated_at` con `search_path` vacío | Mínimo privilegio. `FORCE` no rompe nada: las migraciones y el seed se ejecutan con roles con `BYPASSRLS` (`postgres`, `supabase_admin`) y las comprobaciones de FK no pasan por RLS; aporta defensa en profundidad si en el futuro el propietario fuera un rol sin `BYPASSRLS`. Retirar los privilegios a `service_role` hace que, aunque se filtrara su clave, no pueda leer estas tablas por la API (el proyecto no la usa). Etapa 4: "sin `SECURITY DEFINER`" tiene una única excepción acotada, D16; etapa 6: una segunda, D17 |
 | D10 | Índices: `categories (user_id, lower(name))` único y `(id, user_id)` único; `subscriptions (user_id, status)`, `(user_id, category_id)`, `(user_id, next_billing_date)`, `(id, user_id)` único; `payments (user_id, payment_date desc)`, `(subscription_id, billing_period)` único | Cubren los filtros previstos. Todas las FK tienen índice de soporte: `user_id` (prefijo de un índice en cada tabla), `subscriptions(category_id, user_id)` por `(user_id, category_id)` y `payments(subscription_id, user_id)` por el prefijo `subscription_id` del único |
 | D11 | Supabase local con la CLI como entorno de desarrollo y de pruebas (§9.1); `.env.test.local` apunta a `http://127.0.0.1:54321` con la clave publicable local; guardia ampliada con identificación explícita del destino (§7) | Aislado, gratuito y reproducible; sin servicios externos. Nunca `service_role` |
 | D12 | Tipos generados (`npm run db:types`), versionados y comprobados en CI; clientes tipados (§9.3) | Una sola fuente de verdad: el esquema real |
@@ -471,6 +478,8 @@ Requisitos fijados por el usuario en la etapa 2; prevalecen sobre el modelo apro
 | D14 | Tests de integración reales con dos usuarios y un cliente anónimo + pgTAP para lo que requiere privilegios (§9.5) | Verificación con los permisos reales, sin mocks ni clientes administrativos |
 | D15 | CI con `integration` obligatorio sobre Supabase local en el runner; `check-secrets` eliminado (§8) | La integración no puede omitirse y no depende de secretos |
 | D16 | (Etapa 4) Categorías predeterminadas por cuenta: trigger `after insert on auth.users` → `private.handle_new_user_default_categories()` (`SECURITY DEFINER`, única excepción a D9) → `private.create_default_categories(uuid)` (`on conflict do nothing` sobre `(user_id, lower(name))`) | Ver §10.5: es el único momento seguro y atómico (misma transacción que el registro), no recrea categorías eliminadas, no duplica ante reejecuciones o concurrencia y no expone nada a la API ni necesita claves administrativas |
+| D17 | (Etapa 6) Registro de pagos con una función `SECURITY DEFINER` `public.register_subscription_payment` (segunda y última excepción a D9 junto con D16): bloquea la suscripción (`for update`), comprueba sesión, propiedad, estado activo, renovación pendiente, duplicado, importe, fechas y notas, inserta el pago y avanza `next_billing_date` un periodo, todo en una transacción. Errores `P0001` con códigos estables en inglés | Registrar un pago y avanzar la renovación debe ser atómico y no manipulable: con `SECURITY INVOKER` el usuario necesitaría `insert` en `payments` y `update` de `next_billing_date`, y por la API podría registrar pagos sin avanzar la renovación (o avanzarla sin pago). El bloqueo serializa las peticiones concurrentes (una sola registra; el resto ve que el periodo ya no está pendiente). Ver §12.3 |
+| D18 | (Etapa 6) Los pagos no se editan ni se eliminan (sustituye a RF-04.4): `revoke insert, update, delete on payments from authenticated`; se conservan las políticas como defensa en profundidad. Consecuencia: una suscripción con pagos solo se puede cancelar | Los pagos son un historial contable: borrarlos o editarlos rompería la coherencia con `next_billing_date` (que avanzó al registrarlos) y el gasto real registrado. Las anulaciones o devoluciones quedan fuera de alcance |
 
 ## 10. Categorías (etapa 4)
 
@@ -592,7 +601,7 @@ La lógica de importes, fechas y renovaciones está en `src/lib/domain/` (`money
 - `/subscriptions` (Server Component, `instant = false`, `requireUser`, `<Suspense>` con esqueleto) hace **dos consultas en paralelo**, sin N+1: `subscriptions` con la categoría embebida y `payments(count)` (FK compuestas, sujetas a RLS) y las categorías del usuario (para el formulario y el filtro). Calcula `today = todayInMadrid()` en el servidor y lo pasa a la vista.
 - Los totales ("Totales generales": total, activas, gasto mensual y anual equivalente de las activas) se calculan sobre **todas** las suscripciones con `summarizeSubscriptions` (RN-02 a RN-04), no sobre el resultado filtrado. No hay gráficos (etapa 7).
 - Búsqueda, filtros y orden se aplican en el cliente sobre los datos cargados y se reflejan en la URL con `history.replaceState` (como en §10.2): `q`, `category` (uuid propio o `none`), `status`, `cycle`, `sort` (`renewal-asc` por defecto, `renewal-desc`, `name-asc/desc`, `amount-asc/desc`, `monthly-asc/desc`). Los valores no válidos se ignoran (también una categoría ajena). Al ordenar por renovación, las `paused`/`cancelled` van siempre al final; los empates se resuelven por nombre y después por id.
-- Detalle `/subscriptions/[id]` (`instant = false`, `requireUser` con `next` a la propia ruta): una consulta filtrada por `id` y `user_id`; un id no UUID, inexistente o ajeno llama a `notFound()` ("Suscripción no encontrada"). El historial de pagos llega en la etapa 6 (hoy, texto neutro).
+- Detalle `/subscriptions/[id]` (`instant = false`, `requireUser` con `next` a la propia ruta): una consulta filtrada por `id` y `user_id`; un id no UUID, inexistente o ajeno llama a `notFound()` ("Suscripción no encontrada"). Desde la etapa 6 incluye el historial de pagos de la suscripción (§12.5).
 
 ### 11.3 Validaciones
 
@@ -638,6 +647,93 @@ Traducción (`errors.ts`): `23503`/`42501` al crear o editar → categoría no d
 ### 11.8 Limitaciones y decisiones
 
 - Con Cache Components y streaming, `notFound()` en el detalle responde **HTTP 200** con `<meta name="robots" content="noindex">` y la interfaz de "Suscripción no encontrada" (la respuesta ya ha empezado cuando se resuelve la consulta). No se filtra ningún dato ajeno; los E2E comprueban la interfaz y el `noindex`.
-- Sin gráficos ni próximas renovaciones del dashboard (etapa 7) ni historial de pagos (etapa 6).
+- Sin gráficos ni próximas renovaciones del dashboard (etapa 7). El historial de pagos llegó en la etapa 6 (§12).
 
 Pruebas: `tests/unit/domain-{dates,money,billing}.test.ts` y `subscription-*.test.ts`; `tests/integration/subscriptions-management.test.ts` (además de `subscriptions.test.ts` de la etapa 2); `supabase/tests/database/subscriptions_privileges.test.sql`; `tests/e2e/subscriptions.spec.ts`; y el recorrido de suscripciones en `tests/dev/dev-validation.spec.ts`. Detalle en `TESTING_GUIDELINES.md` §3 «Suscripciones (etapa 5)».
+
+## 12. Pagos (etapa 6)
+
+Registro manual de pagos y su historial (RF-04, RN-10 a RN-12, D17, D18): diálogo «Registrar pago» desde el listado y el detalle de suscripciones y desde `/payments`; historial general en `/payments`, detalle de cada pago en `/payments/[id]` e historial por suscripción en `/subscriptions/[id]#historial`. Sigue el patrón de §10 y §11 (Server Actions, traducción de errores, filtros en la URL), con una diferencia: **la escritura la hace una función de la BD** (§12.3), no un `insert` desde la Server Action.
+
+### 12.1 Módulo `src/features/payments/`
+
+| Archivo | Tipo | Contenido |
+|---|---|---|
+| `schemas.ts` | Puro | `registerPaymentSchema({ today, startDate? })` (mismo esquema en el cliente y en la Server Action), `paymentIdSchema`, mensajes en español, `PAYMENT_NOTES_MAX_LENGTH = 500`. Reutiliza `subscriptionAmountSchema` de suscripciones (mismas reglas de importe) |
+| `errors.ts` | Puro | Códigos estables de la función (`PAYMENT_RPC_ERRORS`) y `getPaymentErrorMessage(error, operation)` → mensaje fijo, campo asociado y `reason` (`conflict` / `stale`) |
+| `filters.ts` | Puro | Parámetros de la URL, búsqueda sin mayúsculas ni acentos, filtros, 6 órdenes con desempate estable, contador, años con pagos |
+| `types.ts` | Tipos | `PaymentItem` (importe en céntimos, suscripción y categoría actual embebidas), `PayableSubscription`, `PaymentFilterOption` |
+| `queries.ts` | Servidor | `listPaymentsPageData(userId)`, `listSubscriptionPayments(userId, subscriptionId)`, `getPaymentDetail(userId, id)` |
+| `actions.ts` | Server Action | `registerPayment(input)` |
+| `components/` | UI | `register-payment-dialog` (dos pasos), `payments-view` (historial cliente), `payments-summary` («Gasto real registrado»), `payments-filters`, `payment-list` (también en el detalle de la suscripción), `payments-skeleton`, `payments-error` |
+
+Dominio: `src/lib/domain/payments.ts` (sumas y resumen) y `nextBillingDateAfter` en `billing.ts` (§5). Importaciones entre features (excepción documentada a §2): suscripciones usa `RegisterPaymentDialog` (en `use-subscription-dialogs`, para el menú y el detalle) y pagos usa `subscriptionAmountSchema` de suscripciones y `ColorSwatch`/`UNCATEGORIZED_COLOR` de categorías. Sin dependencias nuevas.
+
+### 12.2 Reglas del registro
+
+- Solo suscripciones **activas** (paused/cancelled no ofrecen la acción y la BD lo rechaza: `subscription_not_active`).
+- Se abona **la renovación pendiente**: `billing_period` = `next_billing_date` almacenada; el formulario la muestra en solo lectura y la Server Action envía la que el usuario confirmó. No se puede pagar una renovación futura distinta ni una anterior.
+- Importe: por defecto el precio actual, editable; > 0 y ≤ 99.999,99 con 2 decimales como máximo. Se guarda como importe histórico: **el precio habitual de la suscripción no cambia** (la confirmación lo avisa si el importe difiere).
+- Fecha de pago: por defecto hoy (Europe/Madrid); no futura y no anterior al inicio de la suscripción. Puede ser anterior a la renovación (pago anticipado) o posterior (atrasado).
+- Observaciones: opcionales, recortadas, ≤ 500 caracteres (vacías → `null`). La función recorta exactamente los mismos blancos que `trim()` de JS (ASCII y espacios Unicode como NBSP o U+3000), así que el resultado es igual por la interfaz y por la API directa (H5).
+- Efecto: `next_billing_date` avanza **exactamente un periodo desde la renovación abonada** con el día ancla (31/01 → 28/02 → 31/03), no "hasta hoy": un pago atrasado de hace meses deja la siguiente renovación todavía vencida, para que se registren uno a uno.
+
+### 12.3 Función `register_subscription_payment` (D17)
+
+Migración `20261205120000_register_subscription_payment.sql`. Firma: `public.register_subscription_payment(p_subscription_id uuid, p_billing_period date, p_amount numeric, p_payment_date date, p_notes text default null)`, devuelve una fila (`payment_id`, `subscription_id`, `subscription_name`, `amount`, `payment_date`, `billing_period`, `notes`, `created_at`, `next_billing_date`).
+
+- `SECURITY DEFINER`, `set search_path = ''` (todo calificado con esquema), propiedad de `postgres`, `EXECUTE` solo para `authenticated` (revocado a `public`, `anon` y `service_role`; `anon` recibe `42501`).
+- Pasos, en una transacción: `auth.uid()` (sin sesión → `not_authenticated`) → `select … for update` de la suscripción filtrada por `id` **y** `user_id` (inexistente o ajena → `subscription_not_found`, indistinguibles) → activa → `p_billing_period = next_billing_date` (`period_not_pending`) → no existe ya un pago de ese periodo (`period_already_paid`) → importe, fechas (hoy = `timezone('Europe/Madrid', now())::date`) y notas → `insert` con el `user_id` de la suscripción (un `unique_violation` concurrente se traduce a `period_already_paid`) → `next_billing_date = private.add_billing_period(periodo, ciclo, ancla)` (solo esa columna; el trigger actualiza `updated_at`) → devuelve el resultado.
+- Errores: `raise exception … using errcode = 'P0001'` con un código estable en inglés como mensaje: `not_authenticated`, `subscription_not_found`, `subscription_not_active`, `period_not_pending`, `period_already_paid`, `invalid_amount`, `invalid_payment_date`, `payment_date_in_future`, `payment_date_before_start`, `notes_too_long`. Cualquier error revierte el pago **y** la renovación.
+- Las checks de `payments` y de `subscriptions` (D4, D5, D7) siguen siendo la barrera final.
+
+### 12.4 Concurrencia y peticiones obsoletas
+
+- El `for update` serializa los registros de una misma suscripción. Con READ COMMITTED, la segunda petición espera, relee la fila ya actualizada y falla con `period_not_pending` (o `period_already_paid` si llega a chocar con el índice único). Resultado: un solo pago y un solo avance, nunca dos.
+- Petición obsoleta (formulario abierto antes de que otra pestaña registrase el pago): envía el periodo que vio, que ya no es el pendiente → `period_not_pending`; **nunca** se registra en su lugar la renovación siguiente.
+- Doble clic: el diálogo ignora un segundo envío mientras hay uno en curso (`useRef` + `useTransition`) y deshabilita los botones; la BD es la garantía final.
+- En el cliente, `conflict`/`stale` muestran «Esta renovación ya se registró o cambió; se han actualizado los datos…», dejan solo «Entendido» y la Server Action revalida las rutas para que, al cerrar, se vean los datos nuevos.
+
+### 12.5 Lectura e historial
+
+- **Listados completos (H1)**: PostgREST corta cada respuesta en `max_rows` (1000, también en Supabase alojado). Todo listado que deba cubrir todas las filas del usuario (pagos de `/payments` y del detalle de la suscripción, suscripciones y categorías de §10 y §11) se lee con `fetchAllRows` (`src/lib/supabase/fetch-all.ts`): `count: "exact"` y páginas consecutivas con `.range()` hasta reunir el recuento, con un orden total en la BD (pagos: `payment_date desc, created_at desc, id desc`; el resto, terminado en `id`). Con menos de 1000 filas sigue siendo una sola petición por listado.
+- `/payments` (Server Component, `instant = false`, `requireUser`, `<Suspense>` con esqueleto): **tres consultas en paralelo**, sin N+1: pagos con la suscripción y su categoría actual embebidas (`subscription:subscriptions(id, name, status, category:categories(id, name, color))`, FK compuestas sujetas a RLS), suscripciones del usuario (las activas para el selector del diálogo; todas para el filtro) y categorías (filtro). `today` se calcula en el servidor.
+- «Gasto real registrado»: pagado este mes, este año, total histórico y número de pagos, sobre **todos** los pagos (`summarizePayments`, céntimos enteros). Con filtros activos, además, «Subtotal de los resultados filtrados».
+- Detalle `/payments/[id]` (`instant = false`): una consulta por `id` y `user_id`; id no UUID, inexistente o ajeno → `notFound()` («Pago no encontrado», mismo comportamiento HTTP 200 + `noindex` que §11.8). Muestra suscripción (enlace), categoría actual, importe, fecha de pago, renovación abonada, fecha de registro y observaciones.
+- Historial por suscripción: sección «Historial de pagos» del detalle de la suscripción (cualquier estado), leída en paralelo con el detalle con la misma consulta y el mismo `PaymentList`; resume precio actual, periodicidad, estado, próxima renovación, número de pagos y total abonado. Acción «Ver historial» en el menú de cada suscripción (enlace a `#historial`).
+
+### 12.6 Búsqueda, filtros y orden
+
+Aplicados en el cliente sobre los datos cargados y reflejados en la URL con `history.replaceState` (como §10.2 y §11.2): `q` (suscripción u observaciones, sin mayúsculas ni acentos, ≤ 100), `subscription` (uuid propio), `category` (uuid propio o `none`), `from`/`to` (fecha de pago, incluidas), `month` (1–12), `year`, `sort` (`date-desc` por defecto, `date-asc`, `amount-desc`, `amount-asc`, `name-asc`, `name-desc`). Valores no válidos o ajenos se ignoran. Desempate estable: fecha de pago, `created_at` e `id`; los órdenes por importe y nombre desempatan por fecha descendente. «Limpiar filtros» conserva el orden.
+
+### 12.7 Diálogo «Registrar pago»
+
+1. **Formulario**: suscripción (selector de activas solo desde `/payments`; fija desde una suscripción), «Importe (€)» (precio actual), «Fecha de pago» (hoy en Madrid **calculado en el servidor** y pasado al diálogo desde las tres páginas, no el reloj del navegador, H6; `min` = inicio, `max` = hoy), «Renovación que se abona» (solo lectura), «Observaciones (opcional)» y la previsualización «Tras registrarlo, la próxima renovación pasará al …». Valida con el mismo esquema que el servidor y lleva el foco al primer error.
+2. **Confirmación** («Confirmar pago»): resumen (suscripción, importe, renovación abonada, fecha de pago, nueva próxima renovación, observaciones) y, si el importe difiere, una nota (`role="note"`) de que el precio habitual no cambia. «Volver» conserva lo escrito; «Confirmar pago» muestra «Registrando…».
+3. **Resultado**: éxito → se cierra y se anuncia «Pago de «X» registrado. Próxima renovación: dd/mm/aaaa.» (`role="status"`); error de campo → vuelve al formulario; conflicto → §12.4.
+
+Sin suscripciones activas, el diálogo lo explica y solo ofrece «Entendido».
+
+### 12.8 Server Action `registerPayment`
+
+`validateInput(registerPaymentSchema({ today: todayInMadrid() }))` → `getUser()` → `rpc("register_subscription_payment", …).single()` con el periodo confirmado → `revalidatePath` de `/payments`, del detalle del pago, de `/subscriptions`, del detalle de la suscripción y de `/dashboard` → `{ ok: true, data: { paymentId, subscriptionId, nextBillingDate, message } }` o `{ ok: false, error, fieldErrors?, reason? }`. Nunca envía `user_id` ni calcula `next_billing_date` (lo hace la BD). En el servidor no se valida la fecha de inicio (no está en el input): lo hace la función.
+
+Traducción (`errors.ts`): cada código `P0001` conocido → mensaje en español (con campo: `invalid_amount` → importe, fechas → fecha de pago, `notes_too_long` → observaciones); `period_not_pending`/`period_already_paid`/`23505` → conflicto; `subscription_not_found`/`subscription_not_active` → `stale`; `23514`/`23502`/`22001`/`22P02`/`22007`/`22008`/`22003` → datos no válidos; `42501` → sin permiso; JWT de PostgREST → sesión caducada; otro → mensaje genérico. Nunca se muestra `message` ni `details` de la BD.
+
+### 12.9 Seguridad
+
+- Identidad verificada en las páginas y en la Server Action; la función toma la identidad de `auth.uid()` y filtra por `user_id`; RLS en las lecturas.
+- `payments`: solo `select` para `authenticated` (D18); insert/update/delete directos → `42501` también con la API REST. Políticas conservadas (§3).
+- Otro usuario: no ve pagos ajenos (RLS), una suscripción ajena en la función responde `subscription_not_found` sin efectos y `/payments/<id ajeno>` muestra «Pago no encontrado». `anon`: sin `EXECUTE` ni lectura (`42501`).
+
+### 12.10 Paridad TS/SQL de la renovación
+
+La interfaz previsualiza la nueva renovación con `nextBillingDateAfter` y la BD la decide con `private.add_billing_period`. El fixture `tests/fixtures/renewal-parity.ts` es la única fuente de casos (explícitos con fines de mes, bisiestos —2000, 2024, 2028; 2100 no— y cambios de año, y cadenas de 14 renovaciones desde días 28–31 de varios meses y años con las 4 periodicidades): `tests/unit/domain-renewal-after-payment.test.ts` los comprueba en TypeScript y `tests/integration/payments-renewal-parity.test.ts` los evalúa en el Postgres local (`supabase db query`, solo contra el stack local) y exige el mismo resultado.
+
+### 12.11 Limitaciones y decisiones
+
+- No se editan, eliminan ni anulan pagos (D18); devoluciones, cobros reales y el dashboard (etapa 7) quedan fuera.
+- Una suscripción pausada o cancelada no admite pagos nuevos; si se reactiva con la renovación vencida, se elige la fecha al reactivar (§11.5) antes de registrar.
+- Pagar varias renovaciones atrasadas exige registrarlas una a una (cada pago avanza un periodo).
+
+Pruebas: `tests/unit/domain-payments.test.ts`, `domain-renewal-after-payment.test.ts`, `payment-{schemas,errors,filters}.test.ts`; `tests/integration/payments-management.test.ts`, `payments-concurrency.test.ts`, `payments-renewal-parity.test.ts` (y `payments.test.ts` de la etapa 2, adaptado); `supabase/tests/database/payments_register.test.sql`; `tests/e2e/payments.spec.ts`; y el recorrido de pagos en `tests/dev/dev-validation.spec.ts`. Detalle en `TESTING_GUIDELINES.md` §3 «Pagos (etapa 6)».

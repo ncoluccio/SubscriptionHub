@@ -6,6 +6,7 @@
  * categoría y el número de pagos llegan en la MISMA consulta (relaciones embebidas de
  * PostgREST `category:categories(...)` y `payments(count)`), sin N+1.
  */
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 import { toCents } from "@/lib/domain/money";
 
@@ -68,9 +69,24 @@ export interface SubscriptionsPageData {
  */
 export async function listSubscriptionsPageData(userId: string): Promise<QueryResult<SubscriptionsPageData>> {
   const supabase = await createClient();
+  // Listados completos (H1 etapa 6): paginados por encima de `max_rows` con orden total.
   const [subscriptions, categories] = await Promise.all([
-    supabase.from("subscriptions").select(SUBSCRIPTION_SELECT).eq("user_id", userId),
-    supabase.from("categories").select("id, name, color").eq("user_id", userId),
+    fetchAllRows((from, to) =>
+      supabase
+        .from("subscriptions")
+        .select(SUBSCRIPTION_SELECT, { count: "exact" })
+        .eq("user_id", userId)
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from("categories")
+        .select("id, name, color", { count: "exact" })
+        .eq("user_id", userId)
+        .order("id")
+        .range(from, to),
+    ),
   ]);
   if (subscriptions.error) {
     return { ok: false, error: getSubscriptionErrorMessage(subscriptions.error, "list").message };
@@ -104,7 +120,14 @@ export async function getSubscriptionDetail(
   const supabase = await createClient();
   const [subscription, categories] = await Promise.all([
     supabase.from("subscriptions").select(SUBSCRIPTION_SELECT).eq("id", id).eq("user_id", userId).maybeSingle(),
-    supabase.from("categories").select("id, name, color").eq("user_id", userId),
+    fetchAllRows((from, to) =>
+      supabase
+        .from("categories")
+        .select("id, name, color", { count: "exact" })
+        .eq("user_id", userId)
+        .order("id")
+        .range(from, to),
+    ),
   ]);
   if (subscription.error) {
     return { ok: false, error: getSubscriptionErrorMessage(subscription.error, "read").message };

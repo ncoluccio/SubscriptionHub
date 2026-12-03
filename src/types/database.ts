@@ -144,7 +144,26 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      register_subscription_payment: {
+        Args: {
+          p_amount: number;
+          p_billing_period: string;
+          p_notes?: string;
+          p_payment_date: string;
+          p_subscription_id: string;
+        };
+        Returns: {
+          amount: number;
+          billing_period: string;
+          created_at: string;
+          next_billing_date: string;
+          notes: string;
+          payment_date: string;
+          payment_id: string;
+          subscription_id: string;
+          subscription_name: string;
+        }[];
+      };
     };
     Enums: {
       billing_cycle: "monthly" | "quarterly" | "semiannual" | "yearly";

@@ -12,7 +12,7 @@ Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](A
 | 3 | Autenticación | Completada |
 | 4 | Categorías | Completada |
 | 5 | Suscripciones | Completada |
-| 6 | Pagos | Pendiente |
+| 6 | Pagos | Completada |
 | 7 | Dashboard | Pendiente |
 | 8 | Experiencia de usuario | Pendiente |
 | 9 | QA y seguridad | Pendiente |
@@ -132,14 +132,15 @@ Decisiones de la etapa (detalle en ARCHITECTURE §11): «Sin categoría» es una
 
 **Objetivo**: registro manual e historial (RF-04, RN-10).
 
-**Rama**: `feature/06-payments` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
+**Rama**: `feature/06-payments` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates). Issue de GitHub: #22. Hallazgos menores pendientes: #23 (avisos de `notFound()` en `next dev`, preexistente) y #24 (paginación de `fetchAllRows` ante escrituras concurrentes).
 
 Criterios de aceptación:
-- [ ] Privilegios de columna en `payments` (patrón de ARCHITECTURE §10.6, issue #12): `authenticated` solo puede insertar las columnas que la app necesita y actualizar las editables; `id`, `user_id` y `created_at` protegidos en la BD, con pgTAP y tests de integración.
-- [ ] Registrar pago con importe por defecto de la suscripción y la renovación a la que corresponde (`billing_period`); fecha futura rechazada; un segundo pago de la misma renovación se rechaza con un mensaje claro (D7).
-- [ ] Historial por suscripción y global con filtros de suscripción y fechas.
-- [ ] Eliminar pago con confirmación.
-- [ ] Tests de esquema y E2E pasan.
+- [x] Privilegios mínimos en `payments` (sustituye al patrón de columnas de la issue #12, D17/D18): `authenticated` solo tiene `SELECT`; la única escritura es la función `public.register_subscription_payment` (`SECURITY DEFINER`, `search_path` vacío, `EXECUTE` solo para `authenticated`), con pgTAP y tests de integración.
+- [x] Registrar pago (desde la suscripción activa y desde `/payments`) con importe por defecto de la suscripción, editable, y la renovación pendiente (`billing_period`); confirmación previa con la nueva renovación; fecha futura o anterior al inicio rechazada; un segundo pago de la misma renovación se rechaza con un mensaje claro (D7).
+- [x] Inserción del pago y avance de `next_billing_date` en una única transacción (un periodo por pago, desde el periodo abonado y con el ancla); rollback, concurrencia y paridad TS/SQL probados.
+- [x] Historial por suscripción y global con buscador, filtros (suscripción, categoría, fechas, mes y año) y orden en la URL; resumen de gasto real sobre todos los pagos.
+- [x] Sin edición ni eliminación de pagos en el MVP (D18, sustituye a «Eliminar pago con confirmación»); garantizado en la BD.
+- [x] Tests unitarios, de integración, pgTAP, E2E y `test:dev` pasan.
 
 ## Etapa 7 — Dashboard
 
