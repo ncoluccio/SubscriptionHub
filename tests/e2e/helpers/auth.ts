@@ -70,11 +70,20 @@ export async function submitLogin(page: Page, account: E2EAccount): Promise<void
   await page.getByRole("button", { name: "Iniciar sesión" }).click();
 }
 
+/**
+ * Plazo de la navegación que sigue a un inicio de sesión (Server Action de login +
+ * Supabase Auth + render en el servidor de la página de destino), H1 etapa 4. Medido en
+ * local: p50 0,35 s y máximo < 1 s con 2 workers; con 4 workers, hasta 6–7 s por
+ * saturación de la máquina. 20 s (unas 3 veces el peor caso medido) evita fallos por
+ * carga sin ocultar un login que no termina (`tests/e2e/helpers/workers.ts`).
+ */
+export const AUTH_NAVIGATION_TIMEOUT = 20_000;
+
 /** Inicia sesión desde `/login` y espera a llegar al dashboard. */
 export async function loginAs(page: Page, account: E2EAccount): Promise<void> {
   await page.goto("/login");
   await submitLogin(page, account);
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page).toHaveURL(/\/dashboard$/, { timeout: AUTH_NAVIGATION_TIMEOUT });
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
 }
 

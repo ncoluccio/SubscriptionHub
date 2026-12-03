@@ -99,11 +99,8 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 
-/** Errores por campo: el primer mensaje de cada campo. */
-export type FieldErrors<TField extends string> = Partial<Record<TField, string>>;
-
-export type ValidationResult<TOutput, TField extends string> =
-  { success: true; data: TOutput } | { success: false; fieldErrors: FieldErrors<TField> };
+// Validación común de formularios (src/lib/validation.ts), reexportada por compatibilidad.
+export { validateInput, type FieldErrors, type ValidationResult } from "@/lib/validation";
 
 export const LOGIN_FIELDS = ["email", "password"] as const;
 export const REGISTER_FIELDS = ["email", "password", "confirmPassword"] as const;
@@ -114,34 +111,6 @@ export type LoginField = (typeof LOGIN_FIELDS)[number];
 export type RegisterField = (typeof REGISTER_FIELDS)[number];
 export type ForgotPasswordField = (typeof FORGOT_PASSWORD_FIELDS)[number];
 export type ResetPasswordField = (typeof RESET_PASSWORD_FIELDS)[number];
-
-function isField<TField extends string>(fields: readonly TField[], value: PropertyKey | undefined): value is TField {
-  return typeof value === "string" && fields.some((field) => field === value);
-}
-
-/**
- * Valida la entrada de un formulario con un esquema y devuelve los datos o el primer
- * error de cada campo, listo para mostrar. Solo se leen los campos indicados, así que
- * cualquier otro valor enviado por el cliente se ignora.
- */
-export function validateInput<TOutput, TField extends string>(
-  schema: z.ZodType<TOutput>,
-  fields: readonly TField[],
-  input: Readonly<Record<string, unknown>>,
-): ValidationResult<TOutput, TField> {
-  const picked: Record<string, unknown> = {};
-  for (const field of fields) picked[field] = input[field];
-
-  const parsed = schema.safeParse(picked);
-  if (parsed.success) return { success: true, data: parsed.data };
-
-  const fieldErrors: FieldErrors<TField> = {};
-  for (const issue of parsed.error.issues) {
-    const field = issue.path[0];
-    if (isField(fields, field) && fieldErrors[field] === undefined) fieldErrors[field] = issue.message;
-  }
-  return { success: false, fieldErrors };
-}
 
 /** Convierte un `FormData` en un objeto con sus valores de texto (los archivos se descartan). */
 export function formDataToObject(formData: FormData): Record<string, string> {

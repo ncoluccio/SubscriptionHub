@@ -47,20 +47,14 @@ from auth.users u
 where u.id in ('a1111111-1111-4111-8111-111111111111', 'b2222222-2222-4222-8222-222222222222');
 
 -- -----------------------------------------------------------------------------
--- Categorías: las mismas 4 para cada usuario (mismo nombre en usuarios distintos)
+-- Categorías: NO se insertan aquí. Desde la etapa 4, el trigger
+-- on_auth_user_created_default_categories (migración 20261202120000) crea las 10
+-- categorías predeterminadas de cada cuenta al insertarla en auth.users, también
+-- para ana y bruno (mismos nombres en usuarios distintos). Las suscripciones de
+-- abajo usan 4 de ellas: Entretenimiento, Música, Productividad e Inteligencia
+-- artificial. Resultado del seed: 2 cuentas, 20 categorías, 13 suscripciones y
+-- 13 pagos.
 -- -----------------------------------------------------------------------------
-insert into public.categories (user_id, name, color)
-select u.id, c.name, c.color
-from (
-  values ('a1111111-1111-4111-8111-111111111111'::uuid), ('b2222222-2222-4222-8222-222222222222'::uuid)
-) as u (id)
-cross join (
-  values
-    ('Entretenimiento', '#ef4444'),
-    ('Música', '#22c55e'),
-    ('Productividad', '#3b82f6'),
-    ('Inteligencia artificial', '#8b5cf6')
-) as c (name, color);
 
 -- -----------------------------------------------------------------------------
 -- Suscripciones: 4 periodicidades, 3 estados, fin de mes (ancla 31 → 28 feb / 30 abr)

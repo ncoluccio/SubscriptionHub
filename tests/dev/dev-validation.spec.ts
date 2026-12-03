@@ -151,4 +151,48 @@ test.describe("Modo dev: rutas sin errores ni insights de Next.js", () => {
     await expect(page).toHaveURL(/\/login\?notice=signed-out$/);
     await consoleWatch.settle();
   });
+
+  test("con sesión: categorías con búsqueda en la URL, diálogos y Server Actions (etapa 4)", async ({
+    page,
+    consoleWatch,
+  }) => {
+    const account = await createConfirmedAccount("dev-categories");
+    await loginAs(page, account);
+
+    // Carga directa con `?q=` (searchParams en una ruta bloqueante) y búsqueda en el cliente.
+    await page.goto("/categories?q=soft");
+    await expectHeading(page, "Categorías");
+    const search = page.getByRole("searchbox", { name: "Buscar categorías por nombre" });
+    await expect(search).toHaveValue("soft");
+    await search.fill("");
+    await expect(page).toHaveURL(/\/categories$/);
+    await consoleWatch.settle();
+
+    // Crear (diálogo + Server Action + revalidación de la ruta).
+    await page.getByRole("button", { name: "Nueva categoría" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Nombre").fill("Dev check");
+    await dialog.getByRole("radio", { name: "Personalizado" }).check();
+    await dialog.getByLabel("Código hexadecimal").fill("#0f766e");
+    await dialog.getByRole("button", { name: "Crear categoría" }).click();
+    await expect(dialog).toBeHidden();
+    const list = page.getByRole("main").getByRole("list", { name: "Categorías" });
+    await expect(list.getByText("Dev check", { exact: true })).toBeVisible();
+    await consoleWatch.settle();
+
+    // Editar desde el menú de acciones.
+    await page.getByRole("button", { name: "Acciones de Dev check" }).click();
+    await page.getByRole("menuitem", { name: "Editar" }).click();
+    await page.getByRole("dialog").getByLabel("Nombre").fill("Dev check 2");
+    await page.getByRole("dialog").getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(list.getByText("Dev check 2", { exact: true })).toBeVisible();
+    await consoleWatch.settle();
+
+    // Eliminar con confirmación.
+    await page.getByRole("button", { name: "Acciones de Dev check 2" }).click();
+    await page.getByRole("menuitem", { name: "Eliminar" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Eliminar" }).click();
+    await expect(list.getByText("Dev check 2", { exact: true })).toHaveCount(0);
+    await consoleWatch.settle();
+  });
 });

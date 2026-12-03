@@ -3,7 +3,7 @@
 import { updatePassword } from "../actions";
 import { PASSWORD_MIN_LENGTH, RESET_PASSWORD_FIELDS, resetPasswordSchema } from "../schemas";
 
-import { FormAlert } from "./form-alert";
+import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "./form-field";
 import { SubmitButton } from "./submit-button";
 import { useAuthForm } from "./use-auth-form";

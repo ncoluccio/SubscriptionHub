@@ -148,7 +148,10 @@ describe("categories: updated_at", () => {
     expect(Date.parse(stored?.updated_at ?? "")).toBeGreaterThan(Date.parse(category.updated_at));
   });
 
-  it("ignora un updated_at enviado por el cliente", async () => {
+  // Desde H3 (etapa 4) updated_at no es una columna actualizable por el cliente (privilegio
+  // de columna): la petición se rechaza entera en lugar de ignorar el valor. Solo la fija
+  // el trigger (test anterior y categories-management.test.ts).
+  it("rechaza un updated_at enviado por el cliente y no cambia nada", async () => {
     const category = await insertCategory(ana);
 
     const { error } = await ana.client
@@ -156,8 +159,7 @@ describe("categories: updated_at", () => {
       .update({ name: unique("Renombrada"), updated_at: "2000-01-01T00:00:00Z" })
       .eq("id", category.id);
 
-    expect(error).toBeNull();
-    const stored = await readCategory(ana.client, category.id);
-    expect(Date.parse(stored?.updated_at ?? "")).toBeGreaterThan(Date.parse(category.updated_at));
+    expectPgError(error, PG.insufficientPrivilege);
+    expect(await readCategory(ana.client, category.id)).toEqual(category);
   });
 });

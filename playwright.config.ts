@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 import { SERVER_LOG_ENV, getServerLogPath } from "./tests/e2e/helpers/server-log";
+import { E2E_WORKERS_ENV, resolveLocalE2EWorkers } from "./tests/e2e/helpers/workers";
 import { loadTestEnvFile, resolveSupabaseTestEnv } from "./tests/helpers/test-env";
 
 // Los E2E nunca leen .env.local: solo .env.test.local (si existe) o el entorno (CI).
@@ -29,11 +30,28 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
-  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : [["list"], ["html", { open: "never" }]],
+  // Un test que solo pasa al reintentar («flaky») hace fallar la CI: los reintentos sirven
+  // para clasificar el fallo (fallido o intermitente) en el informe, no para ocultarlo
+  // (H1 etapa 4). En local no hay reintentos.
+  failOnFlakyTests: Boolean(process.env.CI),
+  // CI: 1 worker. Local: 2 por defecto o E2E_WORKERS (medición y motivo en
+  // tests/e2e/helpers/workers.ts); más workers saturan la máquina y alargan la suite.
+  workers: process.env.CI ? 1 : resolveLocalE2EWorkers(process.env[E2E_WORKERS_ENV]),
+  // El reporter de ocultación va el primero: limpia las contraseñas de prueba de los
+  // resultados (error-context.md, errores, salida) antes de que el informe HTML (artefacto
+  // de CI) los copie (H2 etapa 4, tests/e2e/helpers/redact-secrets-reporter.ts).
+  reporter: [
+    ["./tests/e2e/helpers/redact-secrets-reporter.ts"],
+    process.env.CI ? ["github"] : ["list"],
+    ["html", { open: "never" }],
+  ],
   use: {
     baseURL,
-    trace: "on-first-retry",
+    // Sin trazas: guardan el DOM con el valor de los campos, los argumentos de `evaluate`
+    // (fillSecret) y los cuerpos de las peticiones (contraseñas incluidas), y no se pueden
+    // limpiar. En local, para depurar: `npx playwright test --trace on` (el informe local
+    // no se publica). Nunca en la CI.
+    trace: "off",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   // Contra un destino local se compila y arranca la app; contra una URL remota

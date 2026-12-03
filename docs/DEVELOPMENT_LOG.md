@@ -232,3 +232,37 @@ Resultado: PASS (2 hallazgos menores, añadidos a la issue #7).
 Comandos: verificaciones Git → OK; hashes de `.env.local` y `.env.test.local` → sin cambios; `npm ci --dry-run` → exit 0, lockfile sin cambios (`npm ci` real excluido por el Orchestrator; lo ejecuta la CI); lint/format:check/typecheck → exit 0; `npm run test` → 19 archivos, 404 passed; `test:coverage` → 100 %; `test:db` → 34 PASS; `test:integration` → 157 passed; `test:e2e` (puerto 3201) → 37 passed, log 0 errores; `test:dev` con arreglo → 2 passed, log 0 errores; sin la declaración en `subscriptions/page.tsx` → exit 1 (archivo restaurado, hash idéntico); árbol limpio tras `test:dev`; `build` → OK; `next start` (3202) + curl → privadas 307 sin sesión y 200 + no-store con sesión; YAML → OK.
 Informe: docs/test-reports/etapa-03-instant-navigation-iter-1.md
 Notas: Testing añadió `tests/unit/testing-instant-private-pages.test.ts` (6 tests) y una frase en TESTING_GUIDELINES §3 «Modo dev» (autorizada en el brief). Verificación del Orchestrator: comparación de hashes → Testing solo modificó rutas permitidas.
+
+### 2026-12-02 · Orchestrator · Integración de `fix/instant-navigation-private-pages` (PR #10)
+Comandos: `git push -u origin fix/instant-navigation-private-pages` → OK; PR #10 → `develop` (`Closes #9`); CI run 46949366529 sobre `4ebb4e9` → success (quality ✓; integración ✓; E2E ✓: 37 passed, log del servidor 0 errores; `test:dev` ✓: 2 passed, log de `next dev` 0 errores; 0 claves en los logs). `gh pr merge 10 --merge` → `680c41e`; issue #9 cerrada a mano. Hallazgos menores H11–H12 añadidos a la issue #7.
+
+## Etapa 4 — Categorías
+
+### 2026-12-02 · Orchestrator · Preparación
+Comandos: `git status` → limpio; `develop` = `origin/develop` = `680c41e`; última CI de `develop` → success; Supabase local activo, `migration list` → 1 migración, `db lint` → sin errores; `npm run dev` del usuario en :3000 → 200. Issue #11 «Etapa 4 — Gestión de categorías» creada; `git switch -c feature/04-categories develop` → OK.
+Notas: decisiones C1–C8 (paleta de 9 colores con Gris `#64748b` y hex personalizado, `#94a3b8` reservado; categorías predeterminadas con trigger `after insert on auth.users` y función SECURITY DEFINER en el esquema no expuesto `private`, excepción acotada a D9; conteo sin N+1; búsqueda en `?q=`; revalidación; resultado y errores de las Server Actions; tests con 10 predeterminadas por usuario; documentación). Restricciones del entorno del usuario: no tocar su `npm run dev` (:3000) ni su `.env.local`; `npm ci` real excluido (`node_modules` en uso).
+
+### 2026-12-02 · Etapa 4 · Tarea 4.1 · Develop · Iteración 1 · Rama `feature/04-categories`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: `npm ci --dry-run` → OK; `db reset` → 2 migraciones + seed, 2/20/13/13; `db lint --fail-on warning` → sin errores; `db:types` → sin diff; lint/format:check/typecheck → OK; `npm run test` → 25 archivos, 542/0; `test:coverage` → 100 %; `test:db` → 53 PASS; `test:integration` ×2 sin reset → 186/0, conteos 2/20/13/13; `test:e2e` (3201) → 57/0, 57/0, 54/3, 57/0, 57/0 (3 fallos por timeout de `loginAs`); `test:dev` → 3 passed; `build` → OK; log de Kong → una sola petición `categories?select=…subscriptions(count)` por listado; hash de `.env.local` sin cambios.
+Notas: migración `20261202120000_default_categories.sql`; módulo `src/features/categories/`; componentes compartidos `validation.ts`, `form-alert.tsx`, `confirm-dialog.tsx`, `dialog.tsx`, `alert-dialog.tsx`; seed sin categorías (las crea el trigger).
+
+### 2026-12-02 · Etapa 4 · Tarea 4.1 · Testing · Iteración 1 · Rama `feature/04-categories`
+Resultado: FAIL (H1 bloqueante, H2 y H3 menores).
+Comandos: verificaciones Git → OK; `npm ci --dry-run` → OK (lockfile sin cambios); `db reset` → 2/20/13/13; `db lint` → OK; `db:types` → sin diff; lint/format:check/typecheck → OK; `npm run test` → 542/0; `test:coverage` → 100 %; `test:db` → 53 PASS; `test:integration` ×2 → 195/0 (con 9 de Testing); `test:e2e` ×5 → 60/0 ×4 y 58/2 (`auth-session.spec.ts` en `toHaveURL(/dashboard$/)` tras 10 s); `test:dev` → 3 passed; `build` → OK; pg_catalog de la función SECURITY DEFINER, esquema `private` y RPC → sin EXECUTE/USAGE para roles de la API; acceso cruzado por REST y Server Actions → bloqueado; N+1 → no.
+Informe: docs/test-reports/etapa-04-categories-iter-1.md
+Notas: H1 E2E intermitente por carga; H2 contraseñas en `error-context.md` de artefactos de CI (viene de la etapa 3); H3 `id`/`created_at` editables por REST en filas propias. Tests añadidos: `tests/integration/testing-categories-adversarial.test.ts`, `tests/e2e/testing-categories.spec.ts`. Verificación del Orchestrator: comparación de hashes → Testing solo añadió sus tests y su informe.
+
+### 2026-12-02 · Etapa 4 · Tarea 4.1 · Develop · Iteración 2 · Rama `feature/04-categories`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: medición con instrumentación temporal (retirada) → login p50 2,6 s con 4 workers frente a 0,35 s con 2; retraso del bucle de eventos hasta 1 s por contención; `db reset` → 3 migraciones, 2/20/13/13; `db lint` → OK; lint/format:check/typecheck → OK; `npm run test` → 27 archivos, 557; `test:coverage` → 100 %; `test:db` → 60 PASS; `test:integration` ×2 → 201/201; `test:e2e` ×5 (2 workers) → 61/61 en 79–85 s, log 0 errores; fallo forzado temporal → 0 contraseñas en `playwright-report/` y `test-results/`; `test:dev` → 3 passed; `build` → OK.
+Notas: H1 2 workers locales (`E2E_WORKERS`), plazo explícito de 20 s tras el login, `failOnFlakyTests` en CI; H2 reporter de ocultación de secretos y `trace: "off"`; H3 migración `20261202130000_categories_update_columns.sql` (UPDATE solo `name`, `color`). Fuera de los hallazgos: `src/lib/focus-wrap.ts` (ciclo síncrono de Tab en los diálogos) porque el test de foco de Testing fallaba de forma intermitente; el Orchestrator decidió mantener el arreglo en la app (mejora real de accesibilidad). Orchestrator verificó que los tests de Testing seguían intactos.
+
+### 2026-12-02 · Etapa 4 · Tarea 4.1 · Testing · Iteración 2 · Rama `feature/04-categories`
+Resultado: PASS (1 hallazgo menor y 1 nota).
+Comandos: verificaciones Git → OK; `npm ci --dry-run` → OK; `db reset` → 3 migraciones, 2/20/13/13; `db lint` → OK; `db:types` → sin diff; lint/format:check/typecheck → OK; `npm run test` → 27 archivos, 557/0; `test:coverage` → 100 % (235/235, 179/179, 50/50, 196/196); `test:db` → 60/60; `test:integration` ×2 sin reset → 201/0, conteos 2/20/13/13; `test:e2e` ×5 (2 workers) → 61/61, 0 flaky, log 0 errores; ×2 con 4 workers → 61/61; con el test nuevo de Testing → 62/62; estrés del foco (repeat-each=15) → 30/30; `test:dev` → 3/3; `build` → OK; H2 con fallo forzado → 0 contraseñas en artefactos; `failOnFlakyTests` con CI=1 → exit 1; PATCH por REST de `id`/`user_id`/`created_at`/`updated_at` → 403/42501 y fila intacta; N+1 → no; secretos → ninguno; hashes del entorno del usuario → sin cambios.
+Informe: docs/test-reports/etapa-04-categories-iter-2.md
+Notas: H4 (INSERT sin privilegios de columna) → issue #12. Testing amplió `tests/e2e/testing-categories.spec.ts` (ciclo de Tab en los diálogos). Verificación del Orchestrator: comparación de hashes → Testing solo modificó su test y añadió su informe.
+
+### 2026-12-02 · Etapa 4 · Orchestrator · Cierre
+Resultado: tarea 4.1 en PASS; Quality Gates locales superados. `ROADMAP.md`: etapa 4 completada. Integración en `develop` mediante PR ligado a la issue #11.

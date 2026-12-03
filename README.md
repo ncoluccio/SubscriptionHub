@@ -2,7 +2,7 @@
 
 Aplicación web para gestionar suscripciones personales y gastos recurrentes: gasto mensual y anual, próximas renovaciones, categorías e historial de pagos. En español y en EUR.
 
-> Estado: **Etapa 2 — base de datos y seguridad**. Supabase local con migraciones, RLS, tipos generados, seed y tests de integración en CI; aún sin pantallas de negocio (página inicial provisional). Ver [docs/ROADMAP.md](docs/ROADMAP.md).
+> Estado: **Etapa 4 — categorías**. Base de datos con RLS, autenticación completa y gestión de categorías; suscripciones, pagos y dashboard llegan en las etapas 5–7. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
 
 - URL de producción: _pendiente (etapa 10)_
 
@@ -11,7 +11,7 @@ Aplicación web para gestionar suscripciones personales y gastos recurrentes: ga
 - Registro, login y logout (Supabase Auth).
 - Dashboard con gasto mensual/anual, próximas renovaciones y gráfico por categoría.
 - CRUD de suscripciones (mensual, trimestral, semestral, anual; activa, pausada, cancelada).
-- CRUD de categorías personalizadas.
+- Gestión de categorías personalizadas (etapa 4): listado con buscador, crear, editar y eliminar con confirmación; 10 categorías predeterminadas por cuenta.
 - Historial y registro manual de pagos.
 - Buscador y filtros, diseño responsive, modo claro/oscuro.
 
@@ -82,7 +82,7 @@ npm run start                    # http://localhost:3000
 - Esquema en `supabase/migrations/` (SQL versionado). Modelo, restricciones, índices, RLS y decisiones en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §3 y §9.
 - `npx supabase db reset` recrea la base de datos local desde cero: aplica todas las migraciones y el seed.
 - Nueva migración: `npx supabase migration new <nombre>` → escribir el SQL → `npx supabase db reset` → `npm run db:types` (regenera `src/types/database.ts`) → versionar la migración y los tipos. La CI falla si los tipos no están al día.
-- Seed (`supabase/seed.sql`, **solo desarrollo y pruebas locales**, nunca en producción): dos usuarios ficticios con categorías, suscripciones de todas las periodicidades y estados, casos de fin de mes e historial de pagos.
+- Seed (`supabase/seed.sql`, **solo desarrollo y pruebas locales**, nunca en producción): dos usuarios ficticios con suscripciones de todas las periodicidades y estados, casos de fin de mes e historial de pagos. Sus categorías son las 10 predeterminadas que crea el trigger de la etapa 4 al insertar cada cuenta (tras `db reset`: 2 cuentas, 20 categorías, 13 suscripciones y 13 pagos).
 
 | Usuario ficticio | Contraseña |
 |---|---|
@@ -103,7 +103,7 @@ Supabase Auth (email y contraseña) con `@supabase/ssr`: la sesión se guarda en
 | `/auth/confirm` | Callback de los enlaces de correo (`token_hash` + `verifyOtp`) |
 | `/auth/signout` | Cierre de sesión (`POST`) |
 | `/` | Redirige a `/dashboard` o `/login` según la sesión |
-| `/dashboard`, `/subscriptions`, `/categories`, `/payments` | Privadas (sin sesión → `/login?next=…`); las tres últimas son páginas provisionales |
+| `/dashboard`, `/subscriptions`, `/categories`, `/payments` | Privadas (sin sesión → `/login?next=…`); `/subscriptions` y `/payments` son páginas provisionales |
 
 Probar la autenticación a mano (con `.env.local` apuntando al Supabase local):
 
@@ -112,6 +112,19 @@ Probar la autenticación a mano (con `.env.local` apuntando al Supabase local):
 3. Registro: `/register` con un email nuevo → mensaje "Te hemos enviado un correo de confirmación". Abrir Mailpit (http://127.0.0.1:54324), abrir el correo "Confirma tu cuenta de SubscriptionHub" y pulsar el enlace → `/dashboard` con la sesión iniciada. Antes de confirmar, el login responde "Debes confirmar tu correo electrónico…".
 4. Recuperación: `/forgot-password` → correo "Restablece tu contraseña de SubscriptionHub" en Mailpit → enlace → `/reset-password` → nueva contraseña → `/login` con aviso de éxito. Un enlace ya usado o inventado lleva a `/forgot-password` con "El enlace no es válido…".
 5. Protección: sin sesión, `/subscriptions` → `/login?next=%2Fsubscriptions` (tras el login vuelve allí); `/login?next=//evil.com` → tras el login, `/dashboard`.
+
+### Categorías (etapa 4)
+
+`/categories` lista las categorías del usuario (orden alfabético, color, nombre y número de suscripciones vinculadas, obtenido en la misma consulta), con buscador por nombre (`?q=` en la URL), contador y estados de carga, vacío, error y "sin resultados". Crear, editar y eliminar se hacen en diálogos con Server Actions validadas con Zod en el cliente y en el servidor. Cada cuenta nueva recibe 10 categorías predeterminadas propias (Entretenimiento, Música, Inteligencia artificial, Productividad, Software, Educación, Almacenamiento, Gaming, Salud y bienestar, Otros), editables y eliminables; una eliminada no se vuelve a crear. Detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §10.
+
+Probar las categorías a mano (con `.env.local` apuntando al Supabase local y `npx supabase db reset` reciente):
+
+1. Iniciar sesión con `ana@example.test` / `subscriptionhub-demo` y abrir "Categorías": 10 categorías; "Música" muestra "1 suscripción" y "Entretenimiento" "2 suscripciones".
+2. Buscar "musica" (sin acento): solo aparece "Música" y la URL pasa a `/categories?q=musica`; recargar conserva el filtro. "zzz" muestra "Sin resultados" y "Limpiar búsqueda".
+3. "Nueva categoría": enviar vacío → "Introduce un nombre para la categoría."; "música" → "Ya tienes una categoría con ese nombre."; "Viajes" con color "Violeta" o "Personalizado" (`#123abc`) → se cierra el diálogo, aparece en el listado y se anuncia "Categoría «Viajes» creada.".
+4. Menú "Acciones de Gaming" → "Editar": muestra el nombre y el color actuales; cambiar a "gaming" (solo mayúsculas) se permite; cambiar a "Software" se rechaza.
+5. Menú "Acciones de Otros" → "Eliminar" → "Cancelar" la conserva; "Eliminar" la borra. En "Música" (con suscripciones) el diálogo explica que no se puede eliminar hasta reasignarlas y no ofrece el botón.
+6. Una cuenta nueva registrada en `/register` recibe también sus 10 categorías.
 
 ## Scripts
 

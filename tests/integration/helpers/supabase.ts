@@ -64,6 +64,8 @@ export interface TestUser {
   client: TypedClient;
   /** Mismo usuario y misma sesión, sin tipos estrictos (solo para enviar valores inválidos). */
   loose: LooseClient;
+  /** Contraseña aleatoria de la cuenta (para volver a iniciar sesión; nunca se imprime). */
+  password: string;
 }
 
 /** Email único de la suite para un usuario de prueba (patrón que limpia el globalSetup). */
@@ -111,7 +113,7 @@ export async function createTestUser(prefix: string): Promise<TestUser> {
     accessToken: async () => accessToken,
   });
 
-  return { id: signIn.data.user.id, email, client, loose };
+  return { id: signIn.data.user.id, email, client, loose, password };
 }
 
 /** Borra con el propio usuario todos sus datos, en orden (pagos → suscripciones → categorías). */

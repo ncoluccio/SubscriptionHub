@@ -50,16 +50,17 @@ src/
   components/
     ui/                              # shadcn/ui (generado)
     layout/                          # app-shell, main-nav, mobile-nav, theme-provider
-    shared/                          # empty-state, placeholder-page, money, confirm-dialog
+    shared/                          # empty-state, placeholder-page, form-alert, confirm-dialog (money, etapa 5)
   features/
     auth/        actions.ts schemas.ts routes.ts errors.ts session.ts components/
-    categories/  actions.ts queries.ts schemas.ts components/
+    categories/  actions.ts queries.ts schemas.ts errors.ts filters.ts colors.ts defaults.ts types.ts components/  (§10)
     subscriptions/ actions.ts queries.ts schemas.ts components/
     payments/    actions.ts queries.ts schemas.ts components/
     dashboard/   queries.ts components/ (charts, stats, upcoming)
   lib/
     supabase/    env.ts server.ts client.ts proxy.ts (updateSession)
     domain/      billing.ts money.ts dates.ts   # puro, sin I/O
+    validation.ts                    # validateInput + FieldErrors: validación Zod común de formularios (etapa 4)
     site-url.ts  utils.ts
   types/database.ts                  # tipos generados desde el esquema (npm run db:types; no editar a mano)
   proxy.ts                           # proxy de Next.js 16 (antes middleware.ts)
@@ -155,7 +156,7 @@ En la interfaz: mensual, trimestral, semestral y anual (`yearly`).
 | id | uuid | PK, `default gen_random_uuid()` |
 | user_id | uuid | NOT NULL, FK `auth.users(id)` ON DELETE CASCADE, `default auth.uid()` |
 | name | text | NOT NULL, `check (char_length(trim(name)) between 1 and 50)` |
-| color | text | NOT NULL, `check (color ~ '^#[0-9a-f]{6}$')` (la pertenencia a la paleta de RF-02.6 se valida con Zod contra la constante `CATEGORY_COLORS` de `src/features/categories/schemas.ts`) |
+| color | text | NOT NULL, `check (color ~ '^#[0-9a-f]{6}$')`. Desde la etapa 4 (RF-02.6, §10) la aplicación admite la paleta de `CATEGORY_COLORS` (`src/features/categories/colors.ts`) o un hex personalizado de 6 dígitos, salvo el gris reservado `#94a3b8`; lo valida Zod (`schemas.ts`) |
 | created_at / updated_at | timestamptz | NOT NULL, `default now()`; `updated_at` lo fija el trigger `set_updated_at` |
 
 Restricciones e índices: índice único `categories_user_id_lower_name_key (user_id, lower(name))` (RF-02.5; también soporta la FK a `auth.users`); `unique (id, user_id)` (`categories_id_user_id_key`, destino de la FK compuesta de `subscriptions`).
@@ -213,7 +214,7 @@ La regla "fecha no futura" (RN-10) se valida en Zod con la fecha de `Europe/Madr
 ### Seguridad (RLS y privilegios)
 
 - `enable row level security` y `force row level security` en las tres tablas.
-- Privilegios mínimos: `revoke all` a `public`, `anon`, `authenticated` y `service_role`; `grant select, insert, update, delete` solo a `authenticated`. `anon` no tiene ningún privilegio (sin sesión, cualquier operación falla con `42501`). `config.jsonc` fija `api.auto_expose_new_tables = false` para que en local ninguna tabla se exponga sin GRANT explícito.
+- Privilegios mínimos: `revoke all` a `public`, `anon`, `authenticated` y `service_role`; `grant select, insert, update, delete` solo a `authenticated`. Desde la etapa 4, en `categories` el `update` es por columnas: `authenticated` solo puede actualizar `name` y `color` (migración `20261202130000_categories_update_columns.sql`, §10.6). `anon` no tiene ningún privilegio (sin sesión, cualquier operación falla con `42501`). `config.jsonc` fija `api.auto_expose_new_tables = false` para que en local ninguna tabla se exponga sin GRANT explícito.
 - Una política por operación y tabla, `to authenticated`:
 
 | Tabla | select (`using`) | insert (`with check`) | update (`using` / `with check`) | delete (`using`) |
@@ -227,7 +228,7 @@ La regla "fecha no futura" (RN-10) se valida en Zod con la fecha de `Europe/Madr
 - `subscriptions`: `category_id is null or exists (select 1 from public.categories c where c.id = subscriptions.category_id and c.user_id = (select auth.uid()))`.
 - `payments`: `exists (select 1 from public.subscriptions s where s.id = payments.subscription_id and s.user_id = (select auth.uid()))`.
 
-Función y triggers: `public.set_updated_at()` (`security invoker`, `set search_path = ''`, sin `EXECUTE` para `public`, `anon` ni `authenticated`) con los triggers `categories_set_updated_at` y `subscriptions_set_updated_at` (`before update`). No hay funciones `SECURITY DEFINER` ni otras funciones o triggers.
+Función y triggers: `public.set_updated_at()` (`security invoker`, `set search_path = ''`, sin `EXECUTE` para `public`, `anon` ni `authenticated`) con los triggers `categories_set_updated_at` y `subscriptions_set_updated_at` (`before update`). En `public` no hay funciones `SECURITY DEFINER`. Desde la etapa 4 (D16, §10.5) existe **una única** función `SECURITY DEFINER` en todo el proyecto, `private.handle_new_user_default_categories()`, en el esquema `private` (no expuesto por la API), con `search_path` vacío, propiedad de `postgres` y sin `EXECUTE` para `public`, `anon`, `authenticated` ni `service_role`; la llama el trigger `on_auth_user_created_default_categories` (`after insert on auth.users`) para crear las categorías predeterminadas, junto con `private.create_default_categories(uuid)` (`security invoker`, mismas restricciones).
 
 ## 4. Autenticación (etapa 3)
 
@@ -279,7 +280,7 @@ Supabase Auth con email y contraseña, integrado en Next.js 16 (App Router, Cach
 | `/forgot-password` | Formulario | Formulario |
 | `/reset-password` | Aviso de enlace inválido | Formulario de nueva contraseña |
 | `/auth/confirm`, `/auth/signout` | Callback / cierre de sesión | Ídem |
-| `/dashboard`, `/subscriptions`, `/categories`, `/payments` (y subrutas) | → `/login?next=<ruta>` (sin `next` si es `/dashboard`) | Página (las tres últimas, provisionales hasta las etapas 4–6) |
+| `/dashboard`, `/subscriptions`, `/categories`, `/payments` (y subrutas) | → `/login?next=<ruta>` (sin `next` si es `/dashboard`) | Página (`/subscriptions` y `/payments`, provisionales hasta las etapas 5–6; `/categories`, etapa 4) |
 
 - El proxy solo redirige navegaciones (`GET`/`HEAD`); las Server Actions (`POST`) se verifican a sí mismas.
 - **Destinos tras el login** (`parseSafeRedirectPath`): solo rutas relativas de la lista blanca de secciones privadas y sus subrutas, con segmentos `[a-z0-9-]` y sin query ni fragmento. Se rechazan sin decodificar: URLs absolutas, `//evil.com`, `/\evil.com`, esquemas (`javascript:`), codificaciones (`%2F`, `%5C`), `..`, espacios, caracteres de control y rutas públicas o desconocidas; el destino por defecto es `/dashboard`. Se valida en el cliente (campo oculto), en la Server Action, en `/auth/confirm` y en el proxy. Sin bucles: `/login` sin sesión nunca redirige.
@@ -409,7 +410,7 @@ Ya no hay secretos de Supabase en GitHub: CI no depende de ningún proyecto remo
 - Job `integration` (**obligatorio**, sin `if`): `npm ci` (instala la CLI `supabase` fijada en `package.json`) → `npx supabase start -x studio,imgproxy,storage-api,realtime,edge-runtime,logflare,vector,supavisor` (Postgres, Auth, PostgREST, Kong, pg-meta y Mailpit, necesario desde la etapa 3 porque la confirmación de correo está activada; stdout descartado porque incluye las claves locales) → `npx supabase db reset` (migraciones y seed desde cero) → `npx supabase db lint --schema public --fail-on warning` → `npm run test:db` (pgTAP) → `npm run db:types` + `git diff --exit-code src/types/database.ts` (tipos al día) → genera `.env.test.local` desde `npx supabase status -o env` (URL, clave publicable y `MAILPIT_URL`; enmascara con `::add-mask::` todas las claves y secretos, no imprime nada y borra el archivo temporal) → `npm run test:integration` → `npx supabase stop --no-backup` (siempre). Si cualquier paso falla (Docker, CLI, migración, tests), el job y el workflow fallan.
 - Job `e2e` (**obligatorio** desde la etapa 3, sin `if`; Chromium): `npm ci` → Supabase local con Mailpit (mismos servicios que `integration`) → `npx supabase db reset` → genera `.env.test.local` igual que `integration` → `npx playwright install --with-deps chromium` → `npm run test:e2e` (compila y arranca la app con `NODE_ENV=test`; `E2E_BASE_URL` y `NEXT_PUBLIC_SITE_URL` = `http://localhost:3000`) → `npm run test:dev` (comprobación del modo dev, §7: `next dev` en el puerto 3100 contra el mismo Supabase local) → publica `playwright-report/` y `playwright-report-dev/` como artefactos → `npx supabase stop --no-backup` (siempre). Producción nunca se toca.
 - El job `check-secrets` de la etapa 1 se ha **eliminado**: existía para decidir si había secretos de un proyecto remoto de pruebas y exigir `SUPABASE_PRODUCTION_PROJECT_REF`; con Supabase local en el runner no hay secretos que comprobar y la integración ya no puede omitirse.
-- Scripts (`package.json`): `dev`, `build`, `start`, `lint`, `typecheck` (`next typegen && tsc --noEmit`), `format` / `format:check` (Prettier), `test` = Vitest solo sobre `tests/unit/` (no necesita red ni credenciales); `test:coverage` = lo mismo con `@vitest/coverage-v8` y umbral del 90 % de líneas en `src/lib/domain/` y en los módulos puros de autenticación (`src/features/auth/schemas.ts`, `routes.ts`, `errors.ts`, `src/lib/site-url.ts` y `src/lib/supabase/cookie-options.ts`, etapa 3); `test:integration` = Vitest sobre `tests/integration/` (carga `.env.test.local`, aplica la guardia; falla con un mensaje claro si falta la configuración); `test:db` = `supabase test db` (pgTAP, `supabase/tests/database/`); `db:types` = `supabase gen types typescript --local --schema public > src/types/database.ts && prettier --write src/types/database.ts`; `test:e2e` = Playwright (compila y arranca la app si `E2E_BASE_URL` es local). `test:dev` = Playwright con `playwright.dev.config.ts` contra `next dev` (§7, issue #9).
+- Scripts (`package.json`): `dev`, `build`, `start`, `lint`, `typecheck` (`next typegen && tsc --noEmit`), `format` / `format:check` (Prettier), `test` = Vitest solo sobre `tests/unit/` (no necesita red ni credenciales); `test:coverage` = lo mismo con `@vitest/coverage-v8` y umbral del 90 % de líneas en `src/lib/domain/`, en los módulos puros de autenticación (`src/features/auth/schemas.ts`, `routes.ts`, `errors.ts`, `src/lib/site-url.ts` y `src/lib/supabase/cookie-options.ts`, etapa 3), en `src/lib/validation.ts` y en los módulos puros de categorías (`src/features/categories/schemas.ts`, `errors.ts`, `filters.ts`, `colors.ts` y `defaults.ts`, etapa 4); `test:integration` = Vitest sobre `tests/integration/` (carga `.env.test.local`, aplica la guardia; falla con un mensaje claro si falta la configuración); `test:db` = `supabase test db` (pgTAP, `supabase/tests/database/`); `db:types` = `supabase gen types typescript --local --schema public > src/types/database.ts && prettier --write src/types/database.ts`; `test:e2e` = Playwright (compila y arranca la app si `E2E_BASE_URL` es local). `test:dev` = Playwright con `playwright.dev.config.ts` contra `next dev` (§7, issue #9).
 - Vercel conectado al repositorio: despliegue de producción desde la rama `main`.
 
 ## 9. Supabase local, migraciones, tipos, seed y decisiones de modelo de datos (etapa 2)
@@ -423,7 +424,7 @@ Ya no hay secretos de Supabase en GitHub: CI no depende de ningún proyecto remo
 
 ### 9.2 Migraciones
 
-- SQL versionado en `supabase/migrations/<timestamp>_<nombre>.sql`; nunca cambios manuales sin migración. Etapa 2: `20261201120000_initial_schema.sql` (enums, función `set_updated_at`, tablas, checks, índices, triggers, privilegios y políticas RLS).
+- SQL versionado en `supabase/migrations/<timestamp>_<nombre>.sql`; nunca cambios manuales sin migración. Etapa 2: `20261201120000_initial_schema.sql` (enums, función `set_updated_at`, tablas, checks, índices, triggers, privilegios y políticas RLS). Etapa 4: `20261202120000_default_categories.sql` (esquema `private`, funciones y trigger de las categorías predeterminadas, D16, §10.5); no modifica la migración inicial ni el esquema `public`, así que los tipos generados no cambian.
 - Crear una nueva: `npx supabase migration new <nombre>`, escribir el SQL, `npx supabase db reset` para aplicarla desde cero, `npm run db:types` para regenerar los tipos y versionar ambos.
 - Producción (etapa 10): `supabase db push` aplica solo las migraciones. **Nunca** se usa `--include-seed`.
 
@@ -439,13 +440,13 @@ Ya no hay secretos de Supabase en GitHub: CI no depende de ningún proyecto remo
 `supabase/seed.sql`, aplicado por `npx supabase db reset` en el Supabase local. Fechas fijas, reproducible.
 
 - Dos usuarios ficticios independientes: `ana@example.test` y `bruno@example.test`, contraseña común `subscriptionhub-demo` (ficticia, solo local). Se insertan directamente en `auth.users` + `auth.identities` con la contraseña cifrada con bcrypt (`extensions.crypt(..., gen_salt('bf'))`), con el mismo formato que crea Supabase Auth (tokens vacíos en lugar de NULL, identidad `email`). Se eligió SQL frente a un script con `auth.signUp` porque se aplica solo con `db reset`, no necesita la API en marcha, permite UUID fijos y no requiere `service_role`. Verificado: ambos inician sesión con `signInWithPassword` y cada uno ve solo sus datos.
-- Por usuario: categorías Entretenimiento, Música, Productividad e Inteligencia artificial (mismos nombres en ambos usuarios); suscripciones de las 4 periodicidades y los 3 estados, una sin categoría y otra con inicio futuro; casos de fin de mes (ancla 31 → 31/12, ancla 30/31 trimestral → 28/02, ancla 31 semestral → 30/04, ancla 29 anual desde un 29/02 → 28/02); historial de pagos, incluidos importes que difieren del precio actual (subidas de precio) y un pago de una suscripción ya cancelada.
+- Por usuario: las 10 categorías predeterminadas, que desde la etapa 4 no inserta el seed sino el trigger `on_auth_user_created_default_categories` al insertar cada cuenta en `auth.users` (D16; mismos nombres en ambos usuarios; insertarlas también en el seed violaría el índice único). Las suscripciones usan 4 de ellas (Entretenimiento, Música, Productividad e Inteligencia artificial). Resultado de `db reset`: 2 cuentas, 20 categorías, 13 suscripciones y 13 pagos (antes de la etapa 4: 8/13/13). Suscripciones de las 4 periodicidades y los 3 estados, una sin categoría y otra con inicio futuro; casos de fin de mes (ancla 31 → 31/12, ancla 30/31 trimestral → 28/02, ancla 31 semestral → 30/04, ancla 29 anual desde un 29/02 → 28/02); historial de pagos, incluidos importes que difieren del precio actual (subidas de precio) y un pago de una suscripción ya cancelada.
 - El seed nunca se aplica en producción (§9.2). Los tests de integración no dependen de él: crean sus propios usuarios y datos.
 
 ### 9.5 Tests de base de datos
 
 - `npm run test:integration` (`tests/integration/`): integridad y seguridad con clientes reales (dos usuarios autenticados y un cliente anónimo, clave publicable). Ver `TESTING_GUIDELINES.md` §3.
-- `npm run test:db` (`supabase/tests/database/*.test.sql`, pgTAP): se ejecuta como `postgres` dentro de una transacción que se deshace; verifica catálogo (RLS y FORCE RLS, políticas por operación solo para `authenticated`, privilegios de `anon`/`service_role`, ausencia de `SECURITY DEFINER`, índices, enums) y lo que requiere privilegios: que borrar una cuenta de `auth.users` con categorías, suscripciones y pagos funciona en cascada y que borrar una categoría usada o una suscripción con pagos falla. Sin `service_role`.
+- `npm run test:db` (`supabase/tests/database/*.test.sql`, pgTAP): se ejecuta como `postgres` dentro de una transacción que se deshace; verifica catálogo (RLS y FORCE RLS, políticas por operación solo para `authenticated`, privilegios de `anon`/`service_role`, ninguna función `SECURITY DEFINER` en `public` y, desde la etapa 4, que la única de `public`/`private` es la del trigger de categorías predeterminadas, con `search_path` vacío, propiedad de `postgres` y sin `EXECUTE` ni `USAGE` del esquema para los roles de la API; índices, enums) y lo que requiere privilegios: que borrar una cuenta de `auth.users` con categorías, suscripciones y pagos funciona en cascada, que borrar una categoría usada o una suscripción con pagos falla y que crear una cuenta crea sus 10 categorías predeterminadas, que reejecutar la inicialización no duplica nada y que una predeterminada eliminada no se recrea al actualizar la cuenta (D16). Sin `service_role`.
 
 ### 9.6 Decisiones de modelo de datos (etapa 2)
 
@@ -461,11 +462,106 @@ Requisitos fijados por el usuario en la etapa 2; prevalecen sobre el modelo apro
 | D5 | `next_billing_date date not null` y `billing_anchor_day smallint not null` (1–31). Checks: ancla = día de `start_date`; `next_billing_date >= start_date`; día de `next_billing_date` = `least(ancla, último día de su mes)`; además, `next_billing_date` cae en un mes del calendario de la periodicidad | Permite ordenar/filtrar por próxima renovación en SQL (índice `(user_id, next_billing_date)`). El ancla permite recuperar el día original tras un mes corto (31/01 → 29/02 → 31/03), algo imposible si solo se guardara la fecha. Las checks son inmutables (`date_trunc` sobre `timestamp`, sin zona horaria) y no dependen de "hoy". Evaluación: (a) cambiar `start_date` o `billing_cycle` obliga a recalcular `billing_anchor_day` y `next_billing_date` en la misma actualización (la app lo hará siempre desde el dominio, etapa 5); (b) la BD no puede garantizar que la fecha almacenada sea la **primera** ≥ hoy (dependería de la fecha actual), por eso al mostrar se avanza con RN-06 si es anterior a hoy; (c) para `paused`/`cancelled` la columna conserva su último valor pero no se muestra (RN-07). La check de calendario es un añadido sobre lo pedido: impide fechas fuera de ciclo (p. ej. trimestral a +1 mes) sin coste para la app, que siempre calcula desde el ancla |
 | D6 | `description text null` (≤ 500, sustituye a `notes`) y `website_url text null` (≤ 2048, `http`/`https`) en `subscriptions`. Se mantienen `cancelled_at`, la check RN-09 y el nombre `char_length(trim(name)) between 1 and 100` | Datos pedidos por el usuario. Solo se aceptan esquemas http/https para que un enlace no pueda ser `javascript:` |
 | D7 | `payments`: `id`, `user_id`, `subscription_id`, `amount numeric(10,2)` (> 0, ≤ 99.999,99), `payment_date date` (sustituye `paid_at`), `billing_period date`, `notes` (≤ 500), `created_at`. `unique (subscription_id, billing_period)`. Sin `updated_at` | Se mantiene `user_id`: simplifica las políticas RLS (sin subconsulta para leer) y es parte de la FK compuesta que garantiza la misma propiedad que la suscripción. El importe es histórico (no cambia si cambia el precio). La unicidad impide registrar dos pagos para la misma renovación. Los pagos no se editan (RF-04), así que `updated_at` no aporta. El límite superior (≤ 99.999,99) es un añadido por coherencia con las suscripciones. RN-10 sigue en Zod |
-| D8 | `categories`: nombre `char_length(trim(name)) between 1 and 50`, color `^#[0-9a-f]{6}$`, único `(user_id, lower(name))`, `updated_at` con trigger | Ya aprobado; la paleta concreta (RF-02.6) se valida en Zod para poder cambiarla sin migración |
-| D9 | RLS + FORCE RLS en las 3 tablas; políticas separadas por operación para `authenticated` con `user_id = (select auth.uid())` en `using` y `with check`; propiedad cruzada (RN-12); sin privilegios para `anon` (ni `service_role`); sin `SECURITY DEFINER`; `user_id default auth.uid()`; trigger `set_updated_at` con `search_path` vacío | Mínimo privilegio. `FORCE` no rompe nada: las migraciones y el seed se ejecutan con roles con `BYPASSRLS` (`postgres`, `supabase_admin`) y las comprobaciones de FK no pasan por RLS; aporta defensa en profundidad si en el futuro el propietario fuera un rol sin `BYPASSRLS`. Retirar los privilegios a `service_role` hace que, aunque se filtrara su clave, no pueda leer estas tablas por la API (el proyecto no la usa) |
+| D8 | `categories`: nombre `char_length(trim(name)) between 1 and 50`, color `^#[0-9a-f]{6}$`, único `(user_id, lower(name))`, `updated_at` con trigger | Ya aprobado; la paleta concreta (RF-02.6) se valida en Zod para poder cambiarla sin migración. Etapa 4: Zod admite además colores personalizados (§10.3), sin cambiar la BD |
+| D9 | RLS + FORCE RLS en las 3 tablas; políticas separadas por operación para `authenticated` con `user_id = (select auth.uid())` en `using` y `with check`; propiedad cruzada (RN-12); sin privilegios para `anon` (ni `service_role`); sin `SECURITY DEFINER`; `user_id default auth.uid()`; trigger `set_updated_at` con `search_path` vacío | Mínimo privilegio. `FORCE` no rompe nada: las migraciones y el seed se ejecutan con roles con `BYPASSRLS` (`postgres`, `supabase_admin`) y las comprobaciones de FK no pasan por RLS; aporta defensa en profundidad si en el futuro el propietario fuera un rol sin `BYPASSRLS`. Retirar los privilegios a `service_role` hace que, aunque se filtrara su clave, no pueda leer estas tablas por la API (el proyecto no la usa). Etapa 4: "sin `SECURITY DEFINER`" tiene una única excepción acotada, D16 |
 | D10 | Índices: `categories (user_id, lower(name))` único y `(id, user_id)` único; `subscriptions (user_id, status)`, `(user_id, category_id)`, `(user_id, next_billing_date)`, `(id, user_id)` único; `payments (user_id, payment_date desc)`, `(subscription_id, billing_period)` único | Cubren los filtros previstos. Todas las FK tienen índice de soporte: `user_id` (prefijo de un índice en cada tabla), `subscriptions(category_id, user_id)` por `(user_id, category_id)` y `payments(subscription_id, user_id)` por el prefijo `subscription_id` del único |
 | D11 | Supabase local con la CLI como entorno de desarrollo y de pruebas (§9.1); `.env.test.local` apunta a `http://127.0.0.1:54321` con la clave publicable local; guardia ampliada con identificación explícita del destino (§7) | Aislado, gratuito y reproducible; sin servicios externos. Nunca `service_role` |
 | D12 | Tipos generados (`npm run db:types`), versionados y comprobados en CI; clientes tipados (§9.3) | Una sola fuente de verdad: el esquema real |
 | D13 | Seed SQL reproducible solo para local (§9.4) | Ver §9.4 |
 | D14 | Tests de integración reales con dos usuarios y un cliente anónimo + pgTAP para lo que requiere privilegios (§9.5) | Verificación con los permisos reales, sin mocks ni clientes administrativos |
 | D15 | CI con `integration` obligatorio sobre Supabase local en el runner; `check-secrets` eliminado (§8) | La integración no puede omitirse y no depende de secretos |
+| D16 | (Etapa 4) Categorías predeterminadas por cuenta: trigger `after insert on auth.users` → `private.handle_new_user_default_categories()` (`SECURITY DEFINER`, única excepción a D9) → `private.create_default_categories(uuid)` (`on conflict do nothing` sobre `(user_id, lower(name))`) | Ver §10.5: es el único momento seguro y atómico (misma transacción que el registro), no recrea categorías eliminadas, no duplica ante reejecuciones o concurrencia y no expone nada a la API ni necesita claves administrativas |
+
+## 10. Categorías (etapa 4)
+
+Gestión de categorías en `/categories` (RF-02, RN-11, RN-12). Es el primer módulo de negocio y fija el **patrón reutilizable** para suscripciones y pagos (etapas 5–6): misma separación de archivos, mismo flujo de Server Action, misma traducción de errores y mismos componentes compartidos, sin repositorios genéricos ni capas extra.
+
+### 10.1 Módulo `src/features/categories/`
+
+| Archivo | Tipo | Contenido |
+|---|---|---|
+| `colors.ts` | Puro | Paleta de 9 colores con nombre en español (`CATEGORY_COLORS`), gris reservado de "Sin categoría" (`UNCATEGORIZED_COLOR = #94a3b8`), color por defecto, `normalizeHexColor`, `isPaletteColor`, `getColorLabel` |
+| `defaults.ts` | Puro | `DEFAULT_CATEGORIES`: referencia tipada de las 10 predeterminadas (las inserta la BD, §10.5); un test unitario comprueba que coincide con la migración |
+| `schemas.ts` | Puro | Esquemas Zod de nombre, color, id, creación, edición y eliminación, campos permitidos por operación y mensajes en español |
+| `errors.ts` | Puro | `getCategoryErrorMessage(error, operation)`: traducción segura de códigos de PostgreSQL/PostgREST a mensajes fijos |
+| `filters.ts` | Puro | Búsqueda sin mayúsculas ni acentos, orden alfabético en español (`Intl.Collator('es')`), URL con `?q=`, comprobación de nombre repetido para la interfaz, textos de contadores |
+| `types.ts` | Tipos | `CategoryListItem` (con `subscriptionCount`) y `CategorySummary` |
+| `queries.ts` | Servidor | `listCategories(userId)`: lectura para Server Components |
+| `actions.ts` | Server Actions | `createCategory`, `updateCategory`, `deleteCategory` |
+| `components/` | UI | `categories-view` (buscador, contador, tarjetas, menú de acciones, estados vacío y sin resultados), `category-form-dialog` (formulario reutilizado para crear y editar), `color-picker`, `color-swatch`, `delete-category-dialog`, `categories-skeleton` (carga) y `categories-error` (error con reintento) |
+
+Compartidos (reutilizables por las etapas siguientes): `src/lib/validation.ts` (`validateInput`, `FieldErrors`; antes en `features/auth/schemas.ts`, que lo reexporta), `src/components/shared/form-alert.tsx` (antes en `features/auth/components/`), `src/components/shared/confirm-dialog.tsx` (confirmación de acciones destructivas) y los primitivos `src/components/ui/dialog.tsx` y `alert-dialog.tsx` (shadcn/ui sobre Base UI, ya instalado; sin dependencias nuevas). Los módulos puros tienen cobertura ≥ 90 % (`test:coverage`).
+
+### 10.2 Lectura y listado
+
+- `/categories` (Server Component) declara `instant = false`, llama a `requireUser("/categories")` antes de renderizar nada, lee `?q=` de `searchParams` y muestra los datos dentro de `<Suspense>` con un esqueleto de carga (`categories-skeleton`). Si la consulta falla, muestra un mensaje fijo con "Reintentar" (`router.refresh()`).
+- **Sin N+1**: `listCategories` hace **una sola petición** a PostgREST, `select("id, name, color, subscriptions(count)")` filtrada por el `user_id` de la sesión: la relación embebida `subscriptions(count)` usa la FK compuesta `subscriptions_category_fk` y devuelve el agregado por categoría en la misma consulta, también sujeta a RLS. Se descartó una vista con `security_invoker` porque la relación embebida basta y no añade objetos a la BD. Verificado en el log de acceso de Kong del Supabase local: una sola `GET /rest/v1/categories?select=…subscriptions(count)…` por carga y ninguna petición a `subscriptions` por categoría.
+- Orden alfabético en español sin distinguir mayúsculas ni acentos (`sortCategoriesByName`, igual en servidor y cliente; el `order` de SQL depende de la collation de la BD).
+- **Búsqueda** (C4): el filtrado se hace en el cliente sobre las categorías ya cargadas (pocas por usuario; respuesta inmediata) con `filterCategoriesByName` (contiene, sin mayúsculas ni acentos, como RF-06.1), y el texto se refleja en la URL (`?q=`) con `window.history.replaceState`, que Next sincroniza con su router sin volver a pedir la página. La URL es compartible y al recargarla el servidor pasa `q` como valor inicial (coherente con RF-06.4, etapa 5). Contador "N categorías" / "N de M categorías" con `aria-live`, estado vacío ("Todavía no tienes categorías") y estado sin resultados con "Limpiar búsqueda".
+
+### 10.3 Validaciones
+
+| Campo | Regla (Zod, cliente y servidor) | Barrera en la BD |
+|---|---|---|
+| Nombre | Obligatorio; se normaliza a Unicode NFC y se recortan los espacios de los extremos (un nombre solo de espacios queda vacío y se rechaza); 1–50 caracteres contados como `char_length` (puntos de código) | `check (char_length(trim(name)) between 1 and 50)` |
+| Nombre único | La interfaz avisa si coincide (sin mayúsculas) con otra categoría propia cargada, excluyendo la que se edita (se puede conservar el nombre o cambiar solo sus mayúsculas) | Índice único `(user_id, lower(name))`: última barrera, también ante peticiones simultáneas (`23505` → "Ya tienes una categoría con ese nombre.") |
+| Color | Obligatorio; paleta o hex personalizado de 6 dígitos, con o sin `#` y en cualquier caja, normalizado a `#rrggbb` en minúsculas; se rechazan hex inválidos y el gris reservado `#94a3b8` (para no confundir una categoría con "Sin categoría") | `check (color ~ '^#[0-9a-f]{6}$')` |
+| Id (editar, eliminar) | UUID | RLS + filtro por `user_id` |
+
+Paleta (C1, RF-02.6): Rojo `#ef4444`, Naranja `#f97316`, Amarillo `#eab308`, Verde `#22c55e`, Turquesa `#14b8a6`, Azul `#3b82f6`, Violeta `#8b5cf6`, Rosa `#ec4899` y Gris `#64748b` (más oscuro que el gris reservado). El color personalizado se admite porque la BD ya lo permite y el usuario lo pidió; el selector es un grupo de botones de opción nativos (flechas y Espacio), con nombre accesible por color, opción "Personalizado" con campo hexadecimal y selector nativo (`<input type="color">`), y vista previa con el nombre del color. El color nunca es el único identificador: el nombre de la categoría está siempre visible.
+
+`validateInput` solo lee los campos declarados de cada operación (`name`, `color` y, al editar o eliminar, `id`): un `user_id`, `created_at` o `updated_at` enviado por el cliente se descarta antes de llegar a la BD.
+
+### 10.4 Operaciones (Server Actions) y errores
+
+Patrón común (`actions.ts`), reutilizable para suscripciones y pagos:
+
+1. Validar con Zod (`validateInput`) → `{ ok: false, error: "Revisa los campos marcados.", fieldErrors }`.
+2. Verificar la identidad con `getUser()` (nunca `getSession()`) → sin sesión válida, "Tu sesión ha caducado…" sin tocar la BD.
+3. Operar con el cliente de la sesión: `insert({ name, color })` sin `user_id` (lo pone `default auth.uid()`); `update({ name, color })` y `delete()` filtrados por `id` **y** `user_id` de la sesión, con `.select().maybeSingle()`: si no hay fila (no existe o es de otro usuario, oculta por RLS) → "La categoría no existe o no tienes acceso a ella." (misma respuesta en ambos casos). `id`, `user_id` y `created_at` nunca se envían en un `update`; `updated_at` lo fija el trigger.
+4. Traducir errores (`getCategoryErrorMessage`): `23505` al crear/editar → nombre duplicado (asociado al campo); `23503` al eliminar → "No se puede eliminar esta categoría porque tiene suscripciones vinculadas. Reasígnalas antes a otra categoría o a «Sin categoría»."; `23514`/`23502`/`22001`/`22P02` → datos no válidos; `42501` → sin permiso; errores de JWT de PostgREST → sesión caducada; cualquier otro → mensaje genérico de la operación. Nunca se muestra `message` ni `details`.
+5. `revalidatePath("/categories")`: según la documentación de Next 16 (`02-guides/server-actions.md`, `revalidatePath.md`), en una Server Action vuelve a renderizar la ruta actual en la misma respuesta, así que el listado se actualiza sin recargar. No se usa `updateTag`: no hay datos en caché etiquetados (`use cache`) y las rutas privadas son dinámicas.
+6. Devolver `{ ok: true, data: { category, message } }` (mensaje de éxito en español).
+
+Interfaz de las mutaciones: diálogos accesibles (foco inicial en el primer campo o en "Cancelar" en las confirmaciones, Escape, foco devuelto al disparador o, tras eliminar, a "Nueva categoría"; Tab y Mayús+Tab ciclan dentro del diálogo de forma síncrona con `keepTabFocusInside` de `src/lib/focus-wrap.ts`, usado por `DialogContent` y `AlertDialogContent`: Base UI devuelve el foco desde sus guardas en el siguiente fotograma y, mientras tanto, el foco quedaba fuera del diálogo); validación en línea tras el primer intento; envío en una transición con bloqueo de envíos duplicados (botón desactivado con "Guardando…"/"Eliminando…" y sin cerrar el diálogo a mitad); los datos escritos se conservan ante un error del servidor; el diálogo se cierra tras el éxito y el mensaje se anuncia en una región `aria-live`.
+
+**Eliminar** (RN-11, D2): la confirmación muestra el nombre. Si la categoría tiene suscripciones vinculadas (según el listado), el diálogo explica que no se puede eliminar y solo ofrece "Cerrar" (protección en la interfaz). Si se vincula una suscripción entre la carga y la confirmación, la FK NO ACTION rechaza el borrado (`23503`) y se muestra el mismo mensaje (protección en la BD, sin cascada).
+
+### 10.5 Categorías predeterminadas (D16)
+
+Cada cuenta nueva recibe 10 categorías **propias** (filas con su `user_id`, editables y eliminables con las políticas de siempre; nada compartido): Entretenimiento (rojo), Música (rosa), Inteligencia artificial (violeta), Productividad (azul), Software (turquesa), Educación (amarillo), Almacenamiento (gris), Gaming (naranja), Salud y bienestar (verde) y Otros (gris).
+
+Mecanismo (migración `20261202120000_default_categories.sql`): trigger `on_auth_user_created_default_categories` `after insert on auth.users for each row` → `private.handle_new_user_default_categories()` → `private.create_default_categories(new.id)`, que inserta las 10 con `on conflict (user_id, lower(name)) do nothing`.
+
+Alternativas evaluadas (flujo de registro de la etapa 3: `signUp` sin sesión hasta confirmar el correo; la cuenta se crea en `auth.users` en el `signUp`):
+
+| Alternativa | Por qué se descarta |
+|---|---|
+| Insertarlas desde la Server Action `register` | No hay sesión hasta confirmar el correo, así que RLS lo impediría sin `service_role` (prohibido); además no cubriría cuentas creadas por otras vías |
+| Insertarlas al primer acceso (p. ej. si el usuario no tiene categorías) | Recrearía las predeterminadas a quien las eliminó todas, necesita marcar "ya inicializado" (otra tabla o columna) y añade una escritura en una lectura |
+| Función RPC expuesta que el usuario invoca | Superficie de API nueva; el usuario podría reejecutarla y recuperar categorías eliminadas |
+| Categorías globales compartidas | Contradice el requisito: deben ser propias, editables y eliminables por cada usuario |
+
+Por qué el trigger es la opción más sencilla y segura:
+
+- **Atómico**: se ejecuta en la misma transacción que el `INSERT` de Supabase Auth; si fallara, el registro falla entero (no hay cuentas a medias).
+- **Nunca recrea categorías eliminadas**: solo se dispara al crear la cuenta (no en `UPDATE`, p. ej. el `last_sign_in_at` de cada login).
+- **Sin duplicados**: el índice único `(user_id, lower(name))` y `on conflict do nothing` hacen la inserción idempotente, también si se reejecuta o en paralelo (el índice lo resuelve PostgreSQL de forma atómica).
+- **Sin claves administrativas ni API nueva**: nada en el frontend; el esquema `private` no está en `api.schemas`, `anon`/`authenticated`/`service_role` no tienen `USAGE` sobre él ni `EXECUTE` sobre sus funciones (un trigger no necesita `EXECUTE` para dispararse).
+- **`SECURITY DEFINER` acotado** (excepción a D9): el `INSERT` en `auth.users` lo hace el rol de Supabase Auth (`supabase_auth_admin`), sin privilegios sobre `public.categories`; la función del trigger se ejecuta como su propietario (`postgres`, con `BYPASSRLS`). Endurecida con `set search_path = ''` y referencias calificadas, sin parámetros controlables por el cliente (solo usa `new.id`) y sin `EXECUTE` para nadie. La inserción en sí está en una función `SECURITY INVOKER` aparte, que pgTAP puede reejecutar para comprobar la idempotencia.
+
+Consecuencias documentadas:
+
+- Las cuentas que ya existían antes de esta migración **no** reciben las predeterminadas automáticamente (no hay datos de producción todavía). El seed sí, porque inserta sus cuentas en `auth.users` después de aplicar las migraciones (§9.4).
+- `tests/unit/category-defaults.test.ts` comprueba que `DEFAULT_CATEGORIES` coincide con el `VALUES` de la migración; si se cambia la lista, hay que hacerlo en una migración nueva (la función se redefine) y en `defaults.ts`.
+- Los usuarios de prueba creados con `createTestUser`/`createConfirmedAccount` reciben también las 10: los tests cuentan filas de forma relativa o sobre categorías creadas por ellos.
+
+### 10.6 Seguridad
+
+- Identidad verificada en el servidor en la página (`requireUser`) y en cada Server Action (`getUser()`); RLS (políticas de §3) como barrera final: solo se consultan, crean, modifican y eliminan categorías propias; el `with check` de `update` impide transferir la propiedad.
+- Las Server Actions no confían en la interfaz: validan cada campo, ignoran los no declarados y filtran por el `user_id` de la sesión. Un id ajeno (p. ej. manipulando la petición de la Server Action) no modifica ni borra nada y devuelve el mismo mensaje que un id inexistente (E2E de seguridad).
+- Columnas protegidas también en la BD (H3, migración `20261202130000_categories_update_columns.sql`): `revoke update` de tabla y `grant update (name, color)` a `authenticated`. Un `UPDATE`/`PATCH` que incluya `id`, `user_id`, `created_at` o `updated_at` (aunque sea con su propio valor o junto a `name`) se rechaza entero con `42501`, también con la API REST directa; `updated_at` lo sigue fijando el trigger (`before update`: los privilegios de columna se comprueban sobre las columnas de la sentencia, no sobre lo que cambia un trigger). Verificado con pgTAP (`column_privs_are`) e integración (`categories-management.test.ts`, «columnas protegidas»).
+- **Patrón para las etapas 5–6** (pendiente de decidir en cada una): aplicar lo mismo a `subscriptions` (solo las columnas editables del formulario, sin `id`, `user_id`, `created_at`, `updated_at`) y a `payments` (sin `update` si los pagos no se editan, RF-04), con una migración nueva, sus tests pgTAP e integración, y revisando los tests que hoy esperan que un `updated_at` enviado se ignore.
+- Sin `service_role` ni claves administrativas en el frontend; RLS sin cambios.
+
+Pruebas: `tests/unit/category-*.test.ts` y `validation.test.ts`; `tests/integration/categories-management.test.ts` (además de `categories.test.ts` de la etapa 2); `supabase/tests/database/schema.test.sql` (D16); `tests/e2e/categories.spec.ts`; y el recorrido de categorías en `tests/dev/dev-validation.spec.ts`. Detalle en `TESTING_GUIDELINES.md` §3 «Categorías (etapa 4)».
