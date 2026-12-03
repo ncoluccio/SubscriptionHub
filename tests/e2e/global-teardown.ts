@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 
+import { runTeardownSteps } from "../helpers/teardown-steps";
 import { loadTestEnvFile } from "../helpers/test-env";
 
 import { purgeE2EAccounts } from "./global-setup";
@@ -22,7 +23,7 @@ function checkServerLog(): void {
   const errors = findServerErrors(log);
   const warnings = findExpectedWarnings(log);
   console.info(
-    `[log del servidor E2E] errores: ${errors.length}; avisos esperados (cookies manipuladas): ${warnings.length} (${logPath})`,
+    `[log del servidor E2E] errores: ${errors.length}; avisos esperados (cookies manipuladas y límite de reenvío del registro): ${warnings.length} (${logPath})`,
   );
   if (errors.length > 0) {
     const sample = errors.slice(0, 10).join("\n");
@@ -30,10 +31,13 @@ function checkServerLog(): void {
   }
 }
 
-export default function globalTeardown(): void {
-  try {
-    purgeE2EAccounts("fin");
-  } finally {
-    checkServerLog();
-  }
+/**
+ * Limpieza de las cuentas de la suite y revisión del log: los dos pasos se ejecutan
+ * siempre y, si fallan ambos, el error final incluye los dos (H10, issue #7).
+ */
+export default async function globalTeardown(): Promise<void> {
+  await runTeardownSteps([
+    { name: "limpieza de las cuentas de prueba", run: () => purgeE2EAccounts("fin") },
+    { name: "revisión del log del servidor E2E", run: checkServerLog },
+  ]);
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   AUTH_ERROR_MESSAGES,
@@ -7,8 +7,12 @@ import {
   getAuthErrorMessage,
   getAuthNotice,
   getRegisterOutcome,
+  getRegisterRateLimitWarning,
   type AuthOperation,
 } from "@/features/auth/errors";
+
+import { findDevServerErrors } from "../dev/helpers/dev-log";
+import { findServerErrors } from "../e2e/helpers/server-log";
 
 const ALL_OPERATIONS: AuthOperation[] = ["login", "register", "forgotPassword", "resetPassword", "confirm", "logout"];
 const ALL_MESSAGES = new Set<string>(Object.values(AUTH_ERROR_MESSAGES));
@@ -166,7 +170,8 @@ describe("getRegisterOutcome", () => {
     { code: null, status: 429 },
     { code: "over_email_send_rate_limit", status: null },
   ])("un límite de envío (%j, p. ej. cuenta pendiente de confirmar) recibe la respuesta neutra", (error) => {
-    expect(getRegisterOutcome(error)).toEqual(NEUTRAL);
+    const warn = vi.fn();
+    expect(getRegisterOutcome(error, { warn })).toEqual(NEUTRAL);
   });
 
   it.each([
@@ -191,4 +196,97 @@ describe("getAuthNotice", () => {
       expect(getAuthNotice(code)).toBeNull();
     },
   );
+});
+
+// Regresión H9 (issue #7): un 429 neutralizado deja rastro en el log del servidor, solo
+// con el `code` de Supabase y sin datos personales.
+describe("getRegisterOutcome: aviso de límite en el servidor (H9)", () => {
+  const EMAIL = "persona.real@example.com";
+  const PASSWORD = "contraseña-secreta-123";
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    [{ code: "over_email_send_rate_limit", status: 429 }, "over_email_send_rate_limit"],
+    [{ code: "over_request_rate_limit", status: 429 }, "over_request_rate_limit"],
+    [{ code: "over_email_send_rate_limit", status: null }, "over_email_send_rate_limit"],
+    [{ code: null, status: 429 }, "desconocido"],
+  ])("registra un único aviso con el código para %j", (error, code) => {
+    const warn = vi.fn();
+
+    getRegisterOutcome(error, { warn });
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(getRegisterRateLimitWarning(code));
+    expect(String(warn.mock.calls[0]?.[0])).toContain(`Código: ${code}`);
+  });
+
+  it("por defecto escribe el aviso con console.warn", () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    expect(getRegisterOutcome({ code: "over_email_send_rate_limit", status: 429 })).toEqual({
+      ok: true,
+      message: AUTH_SUCCESS_MESSAGES.register,
+    });
+
+    expect(spy).toHaveBeenCalledWith(getRegisterRateLimitWarning("over_email_send_rate_limit"));
+  });
+
+  it.each([
+    null,
+    undefined,
+    { code: "user_already_exists", status: 422 },
+    { code: "weak_password", status: 422 },
+    { code: "unexpected_failure", status: 500 },
+  ])("no avisa si no hay límite (%j)", (error) => {
+    const warn = vi.fn();
+
+    getRegisterOutcome(error, { warn });
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("el aviso no contiene datos personales ni el mensaje interno de Supabase", () => {
+    const warn = vi.fn();
+    const error = {
+      code: "over_email_send_rate_limit",
+      status: 429,
+      message: `email rate limit exceeded for ${EMAIL} (${PASSWORD})`,
+      email: EMAIL,
+    };
+
+    getRegisterOutcome(error, { warn });
+
+    const message = String(warn.mock.calls[0]?.[0]);
+    expect(message).not.toContain(EMAIL);
+    expect(message).not.toContain(PASSWORD);
+    expect(message).not.toContain("@");
+    expect(message).not.toContain("exceeded");
+  });
+
+  it.each([
+    "over_email_send_rate_limit persona.real@example.com",
+    "<script>alert(1)</script>",
+    "Error: algo",
+    "x".repeat(65),
+  ])("un código con un formato inesperado (%j) no se copia al log", (code) => {
+    const message = getRegisterRateLimitWarning(code);
+
+    expect(message).toContain("Código: desconocido");
+    expect(message).not.toContain(code);
+  });
+
+  it("un código vacío se registra como desconocido", () => {
+    expect(getRegisterRateLimitWarning("")).toContain("Código: desconocido");
+  });
+
+  it("el texto no se confunde con un error en la revisión del log del servidor E2E", () => {
+    const message = getRegisterRateLimitWarning("over_email_send_rate_limit");
+
+    expect(message).not.toMatch(/Error|⨯/);
+    expect(findServerErrors(message)).toEqual([]);
+    expect(findDevServerErrors(message)).toEqual([]);
+  });
 });

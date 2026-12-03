@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_MAILPIT_URL, MailpitConfigError, extractAuthLink, resolveMailpitUrl } from "../helpers/mailpit";
+import {
+  DEFAULT_MAILPIT_URL,
+  MailpitConfigError,
+  extractAuthLink,
+  rebaseAuthLink,
+  resolveMailpitUrl,
+} from "../helpers/mailpit";
 
 describe("resolveMailpitUrl", () => {
   it("usa el Mailpit del Supabase local por defecto", () => {
@@ -37,5 +43,31 @@ describe("extractAuthLink", () => {
   it("falla si el correo no contiene un enlace de confirmación válido", () => {
     expect(() => extractAuthLink('<a href="http://localhost:3000/auth/confirm?type=email">x</a>')).toThrow();
     expect(() => extractAuthLink('<a href="nada">x</a><a href="http://localhost:3000/login">y</a>')).toThrow();
+  });
+});
+
+describe("rebaseAuthLink", () => {
+  const LINK = "http://localhost:3000/auth/confirm?token_hash=pkce_abc123&type=email&next=/dashboard";
+
+  it("abre el enlace contra el servidor de la suite conservando la ruta y la query", () => {
+    expect(rebaseAuthLink(LINK, "http://localhost:3201")).toBe(
+      "http://localhost:3201/auth/confirm?token_hash=pkce_abc123&type=email&next=/dashboard",
+    );
+  });
+
+  it("no cambia nada si el servidor de la suite es la Site URL (CI)", () => {
+    expect(rebaseAuthLink(LINK, "http://localhost:3000/")).toBe(LINK);
+  });
+
+  it("usa solo el origen de la URL de la suite", () => {
+    expect(rebaseAuthLink(LINK, "http://127.0.0.1:3201/otra/ruta?x=1")).toBe(
+      "http://127.0.0.1:3201/auth/confirm?token_hash=pkce_abc123&type=email&next=/dashboard",
+    );
+  });
+
+  it("rechaza enlaces que no son de /auth/confirm", () => {
+    expect(() => rebaseAuthLink("http://localhost:3000/dashboard?token_hash=x", "http://localhost:3201")).toThrow(
+      /\/auth\/confirm/,
+    );
   });
 });

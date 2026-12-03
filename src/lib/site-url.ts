@@ -5,11 +5,16 @@
  * local.
  *
  * En producción (`NODE_ENV=production`) ese respaldo es un error de configuración:
- * se emite un aviso claro en el log del servidor (una vez por proceso) en lugar de
+ * se emite un aviso claro en el log del servidor en lugar de
  * fallar, porque el impacto es acotado (las plantillas de correo usan `{{ .SiteURL }}`
  * de Supabase y este rechaza `redirectTo` fuera de su lista) y romper el registro o el
  * build por esta variable sería peor (el build de CI no la define). Vitest usa
  * `NODE_ENV=test`, así que los tests no avisan salvo que lo pidan.
+ *
+ * El aviso sale una vez por instancia de este módulo, no por proceso: en `next start`
+ * el proxy y el servidor de la app cargan cada uno su propia copia del módulo, así que
+ * puede aparecer dos veces en el log, una por cada uno (observado por Testing; H8,
+ * issue #7). Basta para detectar el error de configuración.
  */
 export const DEFAULT_SITE_URL = "http://localhost:3000";
 
@@ -24,6 +29,7 @@ export interface SiteUrlOptions {
   warn?: (message: string) => void;
 }
 
+/** Aviso ya emitido por esta instancia del módulo (ver arriba: no es global al proceso). */
 let warned = false;
 
 /** Solo para tests: permite volver a emitir el aviso. */

@@ -65,6 +65,23 @@ function decodeHtmlAttribute(value: string): string {
   return value.replace(/&(?:amp|quot|#39|lt|gt);/g, (entity) => HTML_ENTITIES[entity] ?? entity);
 }
 
+/**
+ * El enlace del correo usa la Site URL de Supabase Auth (`auth.site_url` de
+ * `supabase/config.jsonc`, `http://localhost:3000` en local), no la del servidor de la
+ * suite. Cuando los E2E corren en otro puerto (`E2E_BASE_URL`, p. ej. 3201, para convivir
+ * con un `npm run dev` en el 3000), abrirlo tal cual llevaría la confirmación a lo que
+ * escuche en el 3000 (el servidor de desarrollo, con `.env.local`) o a ninguna parte. Esta
+ * función conserva la ruta y la query del enlace (`/auth/confirm?token_hash=…`) y cambia
+ * solo el origen por el del servidor de la suite. Si coinciden (CI), no cambia nada.
+ */
+export function rebaseAuthLink(link: string, baseURL: string): string {
+  const source = new URL(link);
+  if (source.pathname !== AUTH_LINK_PATH) {
+    throw new Error("Solo se reubican enlaces de Supabase Auth a /auth/confirm.");
+  }
+  return new URL(`${source.pathname}${source.search}`, new URL(baseURL).origin).toString();
+}
+
 /** Extrae el enlace de Supabase Auth (`/auth/confirm?token_hash=…&type=…`) del HTML de un correo. */
 export function extractAuthLink(html: string): AuthEmailLink {
   for (const match of html.matchAll(/href\s*=\s*"([^"]*)"/gi)) {

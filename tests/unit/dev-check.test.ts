@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   DEV_CHECK_DIST_DIR,
+  EXPECTED_BROWSER_CONSOLE_ERRORS,
   findDevServerErrors,
   isBrowserConsoleIssue,
   isNextInsight,
@@ -95,6 +96,54 @@ describe("isBrowserConsoleIssue / isNextInsight (consola del navegador)", () => 
       false,
     );
     expect(isNextInsight("la navegación es instantánea")).toBe(false);
+  });
+});
+
+// Regresión H12 (issue #7): lista cerrada de console.error esperados, sin relajar la
+// detección (todo console.error no listado sigue siendo un fallo).
+describe("isBrowserConsoleIssue: lista cerrada de excepciones (H12)", () => {
+  const NOISE = [/^Ruido legítimo comprobado: recurso opcional no disponible$/];
+
+  it("la lista por defecto está vacía: ningún console.error se excusa hoy", () => {
+    expect(EXPECTED_BROWSER_CONSOLE_ERRORS).toEqual([]);
+    expect(isBrowserConsoleIssue("error", "Failed to load resource: the server responded with a status of 404")).toBe(
+      true,
+    );
+  });
+
+  it("un console.error que coincide exactamente con una entrada de la lista no cuenta", () => {
+    expect(isBrowserConsoleIssue("error", "Ruido legítimo comprobado: recurso opcional no disponible", NOISE)).toBe(
+      false,
+    );
+  });
+
+  it("cualquier console.error no listado sigue contando, aunque se parezca a una entrada", () => {
+    expect(isBrowserConsoleIssue("error", "Failed to load resource", NOISE)).toBe(true);
+    expect(
+      isBrowserConsoleIssue("error", "Ruido legítimo comprobado: recurso opcional no disponible y algo más", NOISE),
+    ).toBe(true);
+    expect(
+      isBrowserConsoleIssue("error", "Antes. Ruido legítimo comprobado: recurso opcional no disponible", NOISE),
+    ).toBe(true);
+  });
+
+  it("la lista nunca excusa un insight de Next.js", () => {
+    const insightNoise = [/blocking-prerender-dynamic/];
+
+    expect(
+      isBrowserConsoleIssue(
+        "error",
+        "Learn more: https://nextjs.org/docs/messages/blocking-prerender-dynamic",
+        insightNoise,
+      ),
+    ).toBe(true);
+    expect(isBrowserConsoleIssue("warning", "Error Type: Instant", insightNoise)).toBe(true);
+  });
+
+  it("la lista solo afecta a console.error: los demás tipos sin insight no cuentan", () => {
+    expect(isBrowserConsoleIssue("warning", "Ruido legítimo comprobado: recurso opcional no disponible", NOISE)).toBe(
+      false,
+    );
   });
 });
 

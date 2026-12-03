@@ -108,6 +108,27 @@ const ACCOUNT_EXISTS_CODES = new Set(["user_already_exists", "email_exists"]);
 /** Resultado visible de un intento de registro. */
 export type RegisterOutcome = { ok: true; message: string } | { ok: false; error: string };
 
+export interface RegisterOutcomeOptions {
+  /** Destino del aviso de límite (por defecto, `console.warn`: log del servidor). */
+  warn?: (message: string) => void;
+}
+
+/** Formato de los `code` de Supabase Auth (p. ej. `over_email_send_rate_limit`). */
+const AUTH_CODE_FORMAT = /^[a-z0-9_]{1,64}$/;
+
+/**
+ * Aviso para el log del servidor cuando el registro recibe un 429 y se muestra la
+ * respuesta neutra (H9, issue #7): sin él, un límite global del proyecto (p. ej. el de
+ * correos por hora en producción) pasaría sin dejar rastro. Solo incluye el `code` de
+ * Supabase (validado contra su formato; si no lo cumple, `desconocido`): nunca el email,
+ * la contraseña ni el mensaje interno. Texto fijo sin la palabra «Error» para que la
+ * revisión del log de los E2E no lo confunda con un fallo del servidor.
+ */
+export function getRegisterRateLimitWarning(code: string | null | undefined): string {
+  const safeCode = code && AUTH_CODE_FORMAT.test(code) ? code : "desconocido";
+  return `[auth] Registro limitado por Supabase Auth (429); se muestra la respuesta neutra. Código: ${safeCode}`;
+}
+
 /**
  * Decide qué ve el usuario tras `signUp` sin revelar si el email ya estaba registrado
  * (RF-01.1). Reciben el mismo mensaje neutro de éxito: un email nuevo, una cuenta ya
@@ -115,10 +136,18 @@ export type RegisterOutcome = { ok: true; message: string } | { ok: false; error
  * (Supabase reenvía el correo o, dentro de `max_frequency`, responde 429) y cualquier
  * límite (429). Solo se comunican los errores que no dependen de que la cuenta exista
  * (registro desactivado, contraseña rechazada, datos inválidos, fallo del servicio).
+ * Los 429 neutralizados se registran en el servidor con `getRegisterRateLimitWarning`.
  */
-export function getRegisterOutcome(error: AuthErrorLike | null | undefined): RegisterOutcome {
+export function getRegisterOutcome(
+  error: AuthErrorLike | null | undefined,
+  { warn = console.warn }: RegisterOutcomeOptions = {},
+): RegisterOutcome {
   const code = error?.code ?? "";
-  const neutral = !error || ACCOUNT_EXISTS_CODES.has(code) || RATE_LIMIT_CODES.has(code) || error.status === 429;
+  if (error && (RATE_LIMIT_CODES.has(code) || error.status === 429)) {
+    warn(getRegisterRateLimitWarning(code));
+    return { ok: true, message: AUTH_SUCCESS_MESSAGES.register };
+  }
+  const neutral = !error || ACCOUNT_EXISTS_CODES.has(code);
   if (neutral) return { ok: true, message: AUTH_SUCCESS_MESSAGES.register };
   return { ok: false, error: getAuthErrorMessage(error, "register") };
 }

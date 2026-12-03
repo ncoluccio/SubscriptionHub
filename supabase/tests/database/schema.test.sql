@@ -78,13 +78,15 @@ select is(
 );
 -- H3 etapa 4: en categories, UPDATE solo de las columnas name y color (privilegios de
 -- columna); id, user_id, created_at y updated_at no se pueden modificar por la API.
-select table_privs_are('public', 'categories', 'authenticated', array['SELECT', 'INSERT', 'DELETE']);
+-- H4 (issue #12): INSERT solo de user_id, name y color; id, created_at y updated_at
+-- toman siempre su valor por defecto. Ni INSERT ni UPDATE de tabla.
+select table_privs_are('public', 'categories', 'authenticated', array['SELECT', 'DELETE']);
 select column_privs_are('public', 'categories', 'name', 'authenticated', array['SELECT', 'INSERT', 'UPDATE']);
 select column_privs_are('public', 'categories', 'color', 'authenticated', array['SELECT', 'INSERT', 'UPDATE']);
-select column_privs_are('public', 'categories', 'id', 'authenticated', array['SELECT', 'INSERT']);
 select column_privs_are('public', 'categories', 'user_id', 'authenticated', array['SELECT', 'INSERT']);
-select column_privs_are('public', 'categories', 'created_at', 'authenticated', array['SELECT', 'INSERT']);
-select column_privs_are('public', 'categories', 'updated_at', 'authenticated', array['SELECT', 'INSERT']);
+select column_privs_are('public', 'categories', 'id', 'authenticated', array['SELECT']);
+select column_privs_are('public', 'categories', 'created_at', 'authenticated', array['SELECT']);
+select column_privs_are('public', 'categories', 'updated_at', 'authenticated', array['SELECT']);
 select is(
   (select count(*) from information_schema.role_column_grants
    where table_schema = 'public' and grantee in ('anon', 'service_role', 'PUBLIC')),

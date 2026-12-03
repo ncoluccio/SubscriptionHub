@@ -367,6 +367,55 @@ describe("columnas protegidas en la base de datos (H3)", () => {
   });
 });
 
+// Regresión H4 (issue #12): `authenticated` solo puede indicar `user_id`, `name` y `color`
+// al crear una categoría (privilegios de columna INSERT, migración
+// 20261203120000_categories_insert_columns.sql); `id`, `created_at` y `updated_at` toman
+// siempre su valor por defecto, también con la API REST directa.
+describe("columnas protegidas al crear (H4)", () => {
+  const FIXED_DATE = "2000-01-01T00:00:00+00:00";
+
+  it.each([
+    ["id", () => ({ id: "33333333-3333-4333-8333-333333333333" })],
+    ["created_at", () => ({ created_at: FIXED_DATE })],
+    ["updated_at", () => ({ updated_at: FIXED_DATE })],
+    ["created_at y updated_at", () => ({ created_at: FIXED_DATE, updated_at: FIXED_DATE })],
+  ])("crear una categoría indicando %s se rechaza (42501) y no crea ninguna fila", async (_column, extra) => {
+    const name = unique("Fechada");
+    const before = await countOwn(ana, "categories");
+
+    const { data, error } = await ana.client
+      .from("categories")
+      .insert({ ...categoryInput({ name }), ...extra() })
+      .select();
+
+    expectPgError(error, PG.insufficientPrivilege);
+    expect(data).toBeNull();
+    expect(await countOwn(ana, "categories")).toBe(before);
+    const { data: stored, error: readError } = await ana.client.from("categories").select("id").eq("name", name);
+    expect(readError).toBeNull();
+    expect(stored).toEqual([]);
+  });
+
+  it("crear con name y color (y su propio user_id) funciona con id y fechas por defecto", async () => {
+    const name = unique("Por defecto");
+    const startedAt = Date.now();
+
+    const { data, error } = await ana.client
+      .from("categories")
+      .insert({ name, color: "#f97316", user_id: ana.id })
+      .select()
+      .single();
+
+    expect(error).toBeNull();
+    const stored = await readCategory(ana.client, data?.id ?? "");
+    expect(stored).toMatchObject({ name, color: "#f97316", user_id: ana.id });
+    expect(stored?.id).toMatch(/^[0-9a-f-]{36}$/);
+    // Margen por la diferencia de reloj entre el contenedor de Postgres y el proceso de test.
+    expect(Date.parse(stored?.created_at ?? "")).toBeGreaterThan(startedAt - 60_000);
+    expect(stored?.updated_at).toBe(stored?.created_at);
+  });
+});
+
 describe("eliminación", () => {
   it("elimina una categoría sin suscripciones (devuelve la fila borrada)", async () => {
     const category = await insertCategory(ana);
