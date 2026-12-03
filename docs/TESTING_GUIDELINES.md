@@ -155,7 +155,7 @@ Modo dev: `tests/dev/dev-validation.spec.ts` recorre también `/categories?q=…
 
 ### Modo dev (`npm run test:dev`, issue #9)
 
-Los insights de Next.js en desarrollo (overlay «Error Type: Instant», `blocking-prerender-dynamic` y otros enlazados a `nextjs.org/docs/messages/`) no aparecen en el build de producción de los E2E. `tests/dev/dev-validation.spec.ts` arranca `next dev` (`playwright.dev.config.ts`: puerto 3100 o `DEV_CHECK_PORT`, `NODE_ENV=test` sin `.env.local`, directorio de compilación propio `.next/dev-check` para poder convivir con un `npm run dev` en marcha) y recorre:
+Los insights de Next.js en desarrollo (overlay «Error Type: Instant», `blocking-prerender-dynamic` y otros enlazados a `nextjs.org/docs/messages/`) no aparecen en el build de producción de los E2E. `tests/dev/dev-validation.spec.ts` arranca `next dev` (`playwright.dev.config.ts`: puerto 3100 o `DEV_CHECK_PORT` (`resolveDevCheckPort`), `NODE_ENV=test` sin `.env.local`, directorio de compilación propio `.next/dev-check` para poder convivir con un `npm run dev` en marcha) y recorre:
 - Sin sesión: `/login`, `/register`, `/forgot-password`, `/reset-password`, `/` y las rutas privadas (redirección a `/login`), más una navegación cliente entre pantallas públicas.
 - Con sesión (cuenta de la suite confirmada con Mailpit): login, navegación cliente por la barra lateral entre todas las rutas privadas en ambos sentidos, carga directa de cada una, `/`, `/login` y `/register` (→ `/dashboard`), `/reset-password` y cierre de sesión.
 

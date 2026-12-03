@@ -15,7 +15,10 @@
  *   explícitamente como de pruebas (Supabase local o ref en `SUPABASE_TEST_PROJECT_REF`).
  * - `resolveSupabaseTestEnv` aplica ambas: es la que usan los configs de pruebas.
  * - `resolveE2EBaseUrl` devuelve el servidor de los E2E (`E2E_BASE_URL` o el valor por
- *   defecto `DEFAULT_E2E_BASE_URL`, única definición, issue #14).
+ *   defecto `DEFAULT_E2E_BASE_URL`, única definición, issue #14) y `requireLocalE2EPort`,
+ *   el puerto explícito con el que se arranca cuando es local (issue #17).
+ * - `resolveDevCheckPort` devuelve el puerto de `npm run test:dev` (`DEV_CHECK_PORT` o el
+ *   valor por defecto `DEFAULT_DEV_CHECK_PORT`, única definición, issue #17).
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -55,6 +58,46 @@ export const DEFAULT_E2E_PORT = new URL(DEFAULT_E2E_BASE_URL).port;
  */
 export function resolveE2EBaseUrl(env: EnvSource = process.env): string {
   return env.E2E_BASE_URL?.trim() || DEFAULT_E2E_BASE_URL;
+}
+
+/**
+ * Puerto en el que se arranca el servidor local de los E2E: el de `baseURL`, que debe ser
+ * explícito (issue #17). Sin él, el servidor arrancaría en un puerto y Playwright navegaría
+ * al predeterminado del protocolo (80/443); se aborta con un mensaje claro. `URL` normaliza
+ * `:80`/`:443` a vacío, así que esos puertos tampoco se aceptan.
+ */
+export function requireLocalE2EPort(baseURL: string): string {
+  const { port } = new URL(baseURL);
+  if (!port) {
+    throw new Error(
+      `E2E_BASE_URL apunta a un servidor local sin puerto explícito ("${baseURL}"). Indica el puerto en el que deben arrancar los E2E, p. ej. E2E_BASE_URL=http://localhost:3201 (no se admiten los puertos predeterminados 80/443), o deja la variable vacía para usar ${DEFAULT_E2E_BASE_URL}.`,
+    );
+  }
+  return port;
+}
+
+/**
+ * Puerto del `next dev` de `npm run test:dev` cuando no se define `DEV_CHECK_PORT`. Única
+ * definición del valor por defecto (issue #17), distinto del 3000 de `npm run dev`:
+ * `tests/dev/dev-server.mts` no tiene valor propio y recibe siempre el puerto como argumento.
+ */
+export const DEFAULT_DEV_CHECK_PORT = "3100";
+
+/**
+ * Puerto de `npm run test:dev`: `DEV_CHECK_PORT` sin espacios en los extremos o, si no está
+ * definida o queda vacía, `DEFAULT_DEV_CHECK_PORT`. Si no es un entero entre 1 y 65535,
+ * aborta con un mensaje claro.
+ */
+export function resolveDevCheckPort(env: EnvSource = process.env): string {
+  const raw = env.DEV_CHECK_PORT?.trim();
+  if (!raw) return DEFAULT_DEV_CHECK_PORT;
+  const port = Number(raw);
+  if (!/^\d+$/.test(raw) || port < 1 || port > 65535) {
+    throw new Error(
+      `DEV_CHECK_PORT no es un puerto válido ("${raw}"): debe ser un entero entre 1 y 65535 (p. ej. 3101), o deja la variable vacía para usar ${DEFAULT_DEV_CHECK_PORT}.`,
+    );
+  }
+  return String(port);
 }
 
 export interface SupabaseTestEnv {

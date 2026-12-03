@@ -308,3 +308,34 @@ Notas: test añadido por Testing: `tests/unit/testing-e2e-base-url-single-source
 
 ### 2026-12-03 · Orchestrator · Integración de `fix/e2e-base-url-constant` (PR #18)
 Comandos: issue #17 creada (menores H1–H3 de la revisión de #14: puerto ausente en `E2E_BASE_URL` local, valor por defecto de `DEV_CHECK_PORT` repetido, redundancia en un test); `git push -u origin fix/e2e-base-url-constant` → OK; PR #18 → `develop` (`Closes #14`); CI run 47074710628 sobre `10477a0` → success (quality ✓; integración ✓; E2E ✓: 62 passed, log del servidor 0 errores, 14 avisos esperados; `test:dev` ✓: 3 passed, log de `next dev` 0 errores; 0 claves ni contraseñas en los logs). Esta entrada se añade a la rama antes del merge para que el registro quede completo; el merge del PR #18 (con su CI final) cierra la issue #14 a mano.
+
+### 2026-12-03 · Orchestrator · Integración de `fix/e2e-base-url-constant` (PR #18, merge)
+Comandos: CI run 47075482372 sobre `3ca169b` (con la entrada del log) → success; `gh pr merge 18 --merge` → `8accb81`; issue #14 cerrada a mano.
+
+### 2026-12-03 · Orchestrator · Rama `fix/test-server-ports` (issue #17)
+Comandos: `git switch -c fix/test-server-ports origin/develop` → OK (base `8accb81`), a petición del usuario para resolver la issue #17.
+
+### 2026-12-03 · Hallazgos menores · Tarea F.3 · Develop · Iteración 1 · Rama `fix/test-server-ports`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: grep → valores por defecto solo en `tests/helpers/test-env.ts` (`DEFAULT_E2E_BASE_URL`, `DEFAULT_DEV_CHECK_PORT`); `node tests/dev/dev-server.mts` sin argumento → uso y exit 1; `E2E_BASE_URL=http://localhost npx playwright test --list` → error claro, exit 1; con `:3201` → 62 tests; `DEV_CHECK_PORT=abc` → error claro; lint/typecheck/format:check → OK; `npm run test` → 31 archivos, 643 passed; `test:coverage` → exit 0; `test:integration` → 206 passed; `test:e2e` (3201) ×2 → 62 passed, log 0 errores; `test:dev` → 3 passed (puerto 3100); `build` → OK; `npm ci --dry-run` → OK; hash de `.env.local` sin cambios.
+Notas: H1 `requireLocalE2EPort` (destino local sin puerto explícito → error al cargar la configuración); H2 `DEFAULT_DEV_CHECK_PORT` + `resolveDevCheckPort` y puerto obligatorio en `dev-server.mts`; H3 redundancia eliminada. Usó `it.skipIf` en 6 tests dependientes de `.env.test.local`.
+
+### 2026-12-03 · Hallazgos menores · Tarea F.3 · Testing · Iteración 1 · Rama `fix/test-server-ports`
+Resultado: PASS (1 hallazgo menor: los 6 `it.skipIf` incumplen TESTING_GUIDELINES §4 regla 3).
+Comandos: verificaciones Git → OK; `npm ci --dry-run` → OK; grep → única definición de cada valor; comprobaciones de `--list` y `dev-server.mts` → error claro / exit 1; lint/format:check/typecheck → OK; `npm run test` → 32 archivos, 665/0/0; `test:coverage` → 100 %; `test:integration` → 206/0; `test:e2e` (3201) ×2 → 62/0, 0 flaky, log 0 errores, 14 avisos esperados; `test:dev` → 3/0; `build` → OK; secretos → ninguno.
+Informe: docs/test-reports/issue-17-test-server-ports-iter-1.md
+Notas: test añadido por Testing: `tests/unit/testing-test-server-ports.test.ts` (22 tests). Decisión del Orchestrator: corregir el hallazgo en la misma rama (iteración 2) en lugar de abrir otra issue. Verificación del Orchestrator: comparación de hashes → Testing solo añadió su test y su informe.
+
+### 2026-12-03 · Hallazgos menores · Tarea F.3 · Develop · Iteración 2 · Rama `fix/test-server-ports`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: grep de skip/only/skipIf/runIf/todo en `tests/` → ninguno (solo un comentario); con `E2E_BASE_URL` y `DEV_CHECK_PORT` en el proceso → 65 tests de los 3 archivos sin omitidos; con una copia aislada de `.env.test.local` en el scratchpad (borrada) → 665 tests sin omitidos; lint/typecheck/format:check → OK; `npm run test` → 32 archivos, 665/0/0; `test:coverage` → 100 %; hash de `.env.local` sin cambios.
+Notas: los 6 tests aíslan la carga de la configuración con `vi.doMock` sobre `loadTestEnvFile`.
+
+### 2026-12-03 · Hallazgos menores · Tarea F.3 · Testing · Iteración 2 · Rama `fix/test-server-ports`
+Resultado: PASS (sin hallazgos).
+Comandos: verificaciones Git → OK; `npm ci --dry-run` → OK; grep de skip/only → 0 usos; lint/format:check/typecheck → OK; `npm run test` → 32 archivos, 665/0/0; `test:coverage` → 100 %; variables en el proceso → 65/0 omitidos; copia aislada con `.env.test.local` sintético → 665/0 omitidos; `test:integration` → 206/0; `test:e2e` (3201) → 62/0/0 flaky, log 0 errores; `test:dev` → 3/0; `build` → OK; secretos → ninguno.
+Informe: docs/test-reports/issue-17-test-server-ports-iter-2.md
+Notas: Testing reescribió el comentario de cabecera de su test. Verificación del Orchestrator: comparación de hashes → Testing solo modificó su test y añadió su informe.
+
+### 2026-12-03 · Orchestrator · Integración de `fix/test-server-ports` (PR #19)
+Comandos: `git push -u origin fix/test-server-ports` → OK; PR #19 → `develop` (`Closes #17`); CI run 47085965846 sobre `a08145b` → success (quality ✓; integración ✓; E2E ✓: 62 passed, log del servidor 0 errores, 20 avisos esperados; `test:dev` ✓: 3 passed, log de `next dev` 0 errores; 0 claves ni contraseñas en los logs). Esta entrada se añade a la rama antes del merge; el merge del PR #19 cierra la issue #17 a mano. Tras el merge no quedan issues abiertas.
