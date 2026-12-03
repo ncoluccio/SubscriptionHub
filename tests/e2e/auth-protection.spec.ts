@@ -55,7 +55,8 @@ test.describe("Protección de rutas", () => {
     await nav.getByRole("link", { name: "Suscripciones" }).click();
     await expect(page).toHaveURL(/\/subscriptions$/);
     await expect(nav.getByRole("link", { name: "Suscripciones" })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("heading", { name: "Página provisional" })).toBeVisible();
+    // Desde la etapa 5, /subscriptions ya no es una página provisional.
+    await expect(page.getByRole("heading", { name: "Totales generales" })).toBeVisible();
   });
 
   test("un usuario autenticado que visita /login o /register va al dashboard", async ({ page }) => {

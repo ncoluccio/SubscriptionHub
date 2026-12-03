@@ -93,7 +93,9 @@ select is(
   0::bigint,
   'anon, service_role y PUBLIC no tienen privilegios de columna'
 );
-select table_privs_are('public', 'subscriptions', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
+-- Etapa 5: en subscriptions, INSERT y UPDATE solo por columnas (detalle en
+-- subscriptions_privileges.test.sql).
+select table_privs_are('public', 'subscriptions', 'authenticated', array['SELECT', 'DELETE']);
 select table_privs_are('public', 'payments', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
 select is(
   (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace

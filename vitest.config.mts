@@ -13,7 +13,8 @@ export default defineConfig({
       // lógica de dominio y los módulos puros de autenticación (esquemas, destinos de
       // redirección, traducción de errores, URL del sitio y atributos de la cookie de sesión),
       // la validación común de formularios y, desde la etapa 4, los módulos puros de
-      // categorías (esquemas, errores, búsqueda/orden, paleta y predeterminadas).
+      // categorías (esquemas, errores, búsqueda/orden, paleta y predeterminadas) y, desde la
+      // etapa 5, los de suscripciones (esquemas, errores, filtros/orden, estados y textos).
       include: [
         "src/lib/domain/**/*.{ts,tsx}",
         "src/lib/validation.ts",
@@ -25,6 +26,12 @@ export default defineConfig({
         "src/features/categories/filters.ts",
         "src/features/categories/colors.ts",
         "src/features/categories/defaults.ts",
+        // Etapa 5: módulos puros de suscripciones.
+        "src/features/subscriptions/schemas.ts",
+        "src/features/subscriptions/errors.ts",
+        "src/features/subscriptions/filters.ts",
+        "src/features/subscriptions/status.ts",
+        "src/features/subscriptions/labels.ts",
         "src/lib/site-url.ts",
         "src/lib/supabase/cookie-options.ts",
       ],

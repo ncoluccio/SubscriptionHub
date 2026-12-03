@@ -11,7 +11,7 @@ Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](A
 | 2 | Base de datos y seguridad | Completada |
 | 3 | Autenticación | Completada |
 | 4 | Categorías | Completada |
-| 5 | Suscripciones | Pendiente |
+| 5 | Suscripciones | Completada |
 | 6 | Pagos | Pendiente |
 | 7 | Dashboard | Pendiente |
 | 8 | Experiencia de usuario | Pendiente |
@@ -112,19 +112,21 @@ Criterios de aceptación:
 
 **Objetivo**: CRUD, estados, periodicidades, búsqueda y filtros (RF-03, RF-06, RN-01, RN-04, RN-05, RN-06, RN-07, RN-08, RN-09, RN-13).
 
-**Rama**: `feature/05-subscriptions` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
+**Rama**: `feature/05-subscriptions` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates). Issue de GitHub: #20.
 
 Criterios de aceptación:
-- [ ] Privilegios de columna en `subscriptions` (patrón de ARCHITECTURE §10.6, issue #12): `authenticated` solo puede insertar y actualizar las columnas que la app necesita; `id`, `user_id` (en UPDATE), `created_at` y `updated_at` protegidos en la BD, con pgTAP y tests de integración.
-- [ ] CRUD completo con validación en cliente y servidor; importes en EUR (RN-13) convertidos a céntimos enteros en el dominio (RN-04).
-- [ ] Cambio de estado con `cancelled_at` coherente.
-- [ ] `billing_anchor_day` y `next_billing_date` calculados por el dominio desde la fecha de inicio al crear y editar (y al reactivar), coherentes con las checks de BD (RN-05, RN-06, D5).
-- [ ] Una suscripción con pagos no se puede eliminar: mensaje claro que ofrece cancelarla o eliminar antes sus pagos (RF-03.5, D3).
-- [ ] Descripción y sitio web opcionales validados con Zod (D6).
-- [ ] Próxima renovación correcta en listado y detalle, con "hoy" en `Europe/Madrid` (RN-08); "—" para `paused` y `cancelled` (RN-07).
-- [ ] Búsqueda, filtros combinables y orden, reflejados en la URL.
-- [ ] Tests unitarios de dominio (`billing.ts`, `money.ts`, `dates.ts`) con cobertura ≥ 90 % según `npm run test:coverage`.
-- [ ] E2E de CRUD, estados y filtros pasan.
+- [x] Privilegios de columna en `subscriptions` (patrón de ARCHITECTURE §10.6, issue #12): `authenticated` solo puede insertar y actualizar las columnas que la app necesita; `id`, `user_id` (en UPDATE), `created_at` y `updated_at` protegidos en la BD, con pgTAP y tests de integración.
+- [x] CRUD completo con validación en cliente y servidor; importes en EUR (RN-13) convertidos a céntimos enteros en el dominio (RN-04).
+- [x] Cambio de estado con `cancelled_at` coherente.
+- [x] `billing_anchor_day` y `next_billing_date` calculados por el dominio desde la fecha de inicio al crear y editar (y al reactivar), coherentes con las checks de BD (RN-05, RN-06, D5).
+- [x] Una suscripción con pagos no se puede eliminar: mensaje claro que ofrece cancelarla o eliminar antes sus pagos (RF-03.5, D3).
+- [x] Descripción y sitio web opcionales validados con Zod (D6).
+- [x] Próxima renovación correcta en listado y detalle, con "hoy" en `Europe/Madrid` (RN-08); "—" para `paused` y `cancelled` (RN-07).
+- [x] Búsqueda, filtros combinables y orden, reflejados en la URL.
+- [x] Tests unitarios de dominio (`billing.ts`, `money.ts`, `dates.ts`) con cobertura ≥ 90 % según `npm run test:coverage`.
+- [x] E2E de CRUD, estados y filtros pasan.
+
+Decisiones de la etapa (detalle en ARCHITECTURE §11): «Sin categoría» es una opción explícita del selector obligatorio; la próxima renovación es posterior al inicio y está en el calendario de la periodicidad; el listado no avanza las fechas vencidas (indicadores Vencida/Hoy/Próxima/Futura); todo cambio de estado, también desde la edición, pide confirmación. Detalle `/subscriptions/[id]` sin historial de pagos (etapa 6).
 
 ## Etapa 6 — Pagos
 

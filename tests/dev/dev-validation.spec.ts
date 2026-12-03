@@ -195,4 +195,69 @@ test.describe("Modo dev: rutas sin errores ni insights de Next.js", () => {
     await expect(list.getByText("Dev check 2", { exact: true })).toHaveCount(0);
     await consoleWatch.settle();
   });
+
+  test("con sesión: suscripciones con filtros en la URL, diálogos, Server Actions y detalle (etapa 5)", async ({
+    page,
+    consoleWatch,
+  }) => {
+    const account = await createConfirmedAccount("dev-subscriptions");
+    await loginAs(page, account);
+
+    // Carga directa con orden y un estado no válido (se ignora) en la URL (searchParams en una ruta bloqueante).
+    await page.goto("/subscriptions?status=all&sort=name-asc");
+    await expectHeading(page, "Suscripciones");
+    await consoleWatch.settle();
+
+    // Crear (diálogo + Server Action + revalidación de la ruta).
+    await page.getByRole("button", { name: "Nueva suscripción" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Nombre").fill("Dev sub");
+    await dialog.getByLabel("Importe (€)").fill("4,99");
+    await dialog.getByLabel("Periodicidad").selectOption({ label: "Trimestral" });
+    await dialog.getByLabel("Categoría").selectOption({ label: "Sin categoría" });
+    await dialog.getByRole("button", { name: "Crear suscripción" }).click();
+    await expect(dialog).toBeHidden();
+    const list = page.getByRole("main").getByRole("list", { name: "Suscripciones" });
+    await expect(list.getByRole("heading", { name: "Dev sub" })).toBeVisible();
+    await consoleWatch.settle();
+
+    // Búsqueda y filtros en el cliente (URL sincronizada).
+    await page.getByRole("searchbox", { name: "Buscar suscripciones por nombre" }).fill("dev");
+    await page.getByRole("main").getByLabel("Periodicidad").selectOption({ label: "Trimestral" });
+    await expect(page).toHaveURL(/q=dev/);
+    await consoleWatch.settle();
+
+    // Editar y pausar desde el menú de acciones.
+    await page.getByRole("button", { name: "Acciones de Dev sub" }).click();
+    await page.getByRole("menuitem", { name: "Editar" }).click();
+    await page.getByRole("dialog").getByLabel("Importe (€)").fill("5,99");
+    await page.getByRole("dialog").getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await page.getByRole("button", { name: "Acciones de Dev sub" }).click();
+    await page.getByRole("menuitem", { name: "Pausar" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Pausar" }).click();
+    await expect(page.getByRole("alertdialog")).toBeHidden();
+    await consoleWatch.settle();
+
+    // Detalle (navegación cliente y carga directa), reactivar y volver al listado.
+    await list.getByRole("link", { name: "Dev sub" }).click();
+    await expectHeading(page, "Dev sub");
+    await consoleWatch.settle();
+    await page.reload();
+    await expectHeading(page, "Dev sub");
+    await page.getByRole("main").getByRole("button", { name: "Reactivar" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Reactivar" }).click();
+    await expect(page.getByRole("alertdialog")).toBeHidden();
+    await consoleWatch.settle();
+    await page.getByRole("link", { name: "Volver a suscripciones" }).click();
+    await expectHeading(page, "Suscripciones");
+    await consoleWatch.settle();
+
+    // Eliminar con confirmación.
+    await page.getByRole("button", { name: "Acciones de Dev sub" }).click();
+    await page.getByRole("menuitem", { name: "Eliminar" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Eliminar" }).click();
+    await expect(page.getByRole("main").getByRole("heading", { name: "Dev sub" })).toHaveCount(0);
+    await consoleWatch.settle();
+  });
 });

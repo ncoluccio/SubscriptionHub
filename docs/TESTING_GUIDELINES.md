@@ -73,7 +73,7 @@ Una rama solo se integra en `develop` (por el Orchestrator, mediante un PR de Gi
   - Tres suscripciones activas de 10,00 € trimestral → gasto anual 12.000 céntimos (120,00 €); gasto mensual 10,00 € (no 9,99 €).
   - 10,00 € semestral → 2.000 céntimos/año; mensual mostrado 1,67 € (166,66… redondeado half-up).
 - Gasto mensual y anual: solo `active` suma; `paused` y `cancelled` no (RN-02, RN-03); el mensual se obtiene dividiendo el anual total entre 12, no sumando mensuales redondeados (RN-04).
-- Próxima renovación: inicio futuro (= fecha de inicio), inicio hoy (= hoy), inicio pasado, fin de mes (31 → 28/29/30), año bisiesto (inicio mensual 31 ene 2028 → 29 feb 2028 → 31 mar 2028), cambio de año, las 4 periodicidades (RN-05, RN-06); `paused`/`cancelled` → sin próxima renovación (RN-07).
+- Próxima renovación: inicio futuro, inicio hoy e inicio pasado (desde la etapa 5 siempre posterior al inicio, n ≥ 1: la primera es inicio + 1 periodo), fin de mes (31 → 28/29/30), año bisiesto (inicio mensual 31 ene 2028 → 29 feb 2028 → 31 mar 2028), cambio de año, las 4 periodicidades (RN-05, RN-06); `paused`/`cancelled` → sin próxima renovación (RN-07).
 - Próximas renovaciones en 30 días: límites 0 y 30 incluidos, 31 excluido, excluye pausadas/canceladas (RF-05.4, RN-07).
 - Dinero: conversión a céntimos, redondeo, formato `es-ES` EUR.
 - `todayInMadrid` con reloj simulado cerca de medianoche UTC (RN-08).
@@ -93,7 +93,7 @@ Integridad:
 - Categoría en uso: eliminarla se rechaza y la categoría y la suscripción siguen intactas; tras pasar la suscripción a "Sin categoría" sí se puede eliminar (D2).
 - Pagos: creación válida; pago duplicado de la misma renovación rechazado; importe ≤ 0 rechazado; suscripción inexistente rechazada; el importe histórico se conserva al cambiar el precio de la suscripción.
 - Eliminación de suscripciones: con pagos se rechaza y se conservan suscripción y pagos; tras eliminar sus pagos, o sin pagos, sí se puede (D3).
-- `updated_at`: cambia en cada modificación de categorías y suscripciones, `created_at` no cambia y se ignora el valor enviado por el cliente.
+- `updated_at`: cambia en cada modificación de categorías y suscripciones y `created_at` no cambia; desde las etapas 4–5 (privilegios de columna) enviar `created_at` o `updated_at` se rechaza con `42501` sin cambios.
 
 Seguridad (RN-12, D9):
 - Cada usuario accede a sus propios registros (leer, modificar, eliminar).
@@ -105,7 +105,7 @@ Seguridad (RN-12, D9):
 - Sin sesión (anon) no se puede leer, crear, modificar ni eliminar nada (`42501`).
 
 ### Base de datos (pgTAP) — `npm run test:db`
-- RLS y FORCE RLS en las 3 tablas; una política por operación, solo para `authenticated`, con `using`/`with check`; sin privilegios (de tabla ni de columna) para `anon`, `service_role` ni `PUBLIC`; en `categories`, `authenticated` no tiene `INSERT` ni `UPDATE` de tabla: solo `INSERT` de `user_id`, `name` y `color` (H4, issue #12) y `UPDATE` de `name` y `color` (privilegios de columna, H3 etapa 4); el mismo patrón se exige a `subscriptions` y `payments` desde las etapas 5–6 (ARCHITECTURE §3, §10.6); sin `SECURITY DEFINER` en `public` y, desde la etapa 4, la única de `public`/`private` es `private.handle_new_user_default_categories` (D16: `search_path` vacío, propietario `postgres`, sin `EXECUTE` para `PUBLIC`, `anon`, `authenticated` ni `service_role` y sin `USAGE` del esquema `private` para ellos); `set_updated_at` con `search_path` fijado; índices y enums del modelo.
+- RLS y FORCE RLS en las 3 tablas; una política por operación, solo para `authenticated`, con `using`/`with check`; sin privilegios (de tabla ni de columna) para `anon`, `service_role` ni `PUBLIC`; en `categories`, `authenticated` no tiene `INSERT` ni `UPDATE` de tabla: solo `INSERT` de `user_id`, `name` y `color` (H4, issue #12) y `UPDATE` de `name` y `color` (privilegios de columna, H3 etapa 4); el mismo patrón se exige a `subscriptions` (aplicado en la etapa 5, `subscriptions_privileges.test.sql`) y a `payments` en la etapa 6 (ARCHITECTURE §3, §10.6, §11.7); sin `SECURITY DEFINER` en `public` y, desde la etapa 4, la única de `public`/`private` es `private.handle_new_user_default_categories` (D16: `search_path` vacío, propietario `postgres`, sin `EXECUTE` para `PUBLIC`, `anon`, `authenticated` ni `service_role` y sin `USAGE` del esquema `private` para ellos); `set_updated_at` con `search_path` fijado; índices y enums del modelo.
 - Categorías predeterminadas (D16): trigger `after insert` (no `update`) en `auth.users`; una cuenta nueva recibe las 10 con su color; reejecutar la inicialización no duplica (tampoco con un nombre que solo difiere en mayúsculas); una eliminada no se recrea al actualizar la cuenta; cada cuenta tiene sus propias filas.
 - Borrar una cuenta de `auth.users` con categorías, suscripciones y pagos funciona en cascada; borrar una categoría usada o una suscripción con pagos falla (`23503`).
 
@@ -152,6 +152,23 @@ Integración (`tests/integration/categories-management.test.ts`, además de `cat
 E2E (`tests/e2e/categories.spec.ts`, datos auxiliares con el cliente del propio usuario de prueba): listado (predeterminadas ordenadas, contador, número de suscripciones, estado vacío), buscador (filtra, `?q=` en la URL, se conserva al recargar, sin resultados y limpiar); creación (obligatorios, paleta, vista previa, aparece, mensaje, persiste tras recargar, color personalizado válido e inválido, duplicado rechazado en el cliente y en el servidor conservando lo escrito); edición (valores actuales, nombre y color, persistencia, nombre de otra categoría rechazado, solo mayúsculas permitido, suscripciones conservadas); eliminación (cancelar conserva, confirmar elimina y devuelve el foco, en uso no se ofrece eliminar, asociación aparecida tras abrir la confirmación rechazada por la BD); seguridad (anónimo → `/login`, id de otra cuenta inyectado en la petición de la Server Action sin efectos, listado sin categorías ajenas); foco y teclado en los diálogos (Tab y Mayús+Tab ciclan sin que el foco salga del diálogo ni un instante); 375 px sin desbordamiento.
 
 Modo dev: `tests/dev/dev-validation.spec.ts` recorre también `/categories?q=…`, la búsqueda y los diálogos de crear, editar y eliminar con sus Server Actions.
+
+### Suscripciones (etapa 5)
+
+Unitarias (`tests/unit/domain-dates.test.ts`, `domain-money.test.ts`, `domain-billing.test.ts`, `subscription-schemas.test.ts`, `subscription-errors.test.ts`, `subscription-filters.test.ts`, `subscription-status.test.ts`; cobertura ≥ 90 % de `src/lib/domain/` y de `src/features/subscriptions/{schemas,errors,filters,status,labels}.ts`):
+- Fechas: meses de 28/29/30/31 días, bisiestos (incluidos 2000 y 2100), fechas no válidas, `addMonthsClamped` desde el ancla (31 → 28/29/30 → 31), `todayInMadrid` cerca de medianoche UTC en invierno y verano, y resultados idénticos con distintas `TZ` del proceso.
+- Dinero: `parseEuroAmount` (coma o punto, 1–2 decimales, cero, negativos, separadores de miles, notación científica, > 99.999,99), ida y vuelta céntimos ↔ euros sin pérdidas, formato `es-ES` (incluido `1234,56 €` sin agrupar).
+- Facturación: valores obligatorios de RN-04, calendario de renovaciones (fin de mes, bisiesto, 4 periodicidades), propuesta ≥ hoy y > inicio, fecha válida más cercana, indicadores con sus límites (ayer, hoy, mañana, +7, +8) y sin indicador en pausadas/canceladas, totales solo de activas.
+- Esquemas: todos los campos y límites (nombre 100/101, descripción 500/501, URL `http`/`https` ≤ 2048, importe, categoría obligatoria o `none`, fecha posterior al inicio y en el calendario con sugerencia), campos ajenos ignorados, mensajes en español.
+- Errores (`23503` por operación, `42501`, datos no válidos, JWT, desconocidos), filtros de la URL (valores no válidos ignorados, ida y vuelta), los 8 órdenes con pausadas/canceladas al final y desempate, transiciones y `cancelled_at` (RN-09).
+
+Integración (`tests/integration/subscriptions-management.test.ts`, además de `subscriptions.test.ts`): listado con categoría embebida y `payments(count)`; creación con las columnas de la Server Action; fechas del calendario (incluida una vencida) aceptadas y fuera de él rechazadas; RN-09; categoría ajena o inexistente → `42501`; **columnas protegidas** (migración `20261204120000`: `id`, `currency`, `created_at`, `updated_at` al crear y además `user_id` al editar → `42501` sin cambios); edición con comprobación del ancla (D5); cambios de estado; eliminación sin pagos y con pagos rechazada (`23503`) conservando los pagos; seguridad con dos usuarios y anónimo. En `subscriptions.test.ts` (etapa 2), insertar `currency = 'USD'` y enviar `updated_at` pasan a esperar `42501`.
+
+pgTAP (`supabase/tests/database/subscriptions_privileges.test.sql`): privilegios de tabla (`SELECT`, `DELETE`) y de columna (`INSERT`/`UPDATE`) de `authenticated` en `subscriptions`, ninguno para `anon` ni `service_role`, RLS + FORCE y las cuatro políticas.
+
+E2E (`tests/e2e/subscriptions.spec.ts`, helpers en `tests/e2e/helpers/subscriptions.ts`; datos auxiliares con el cliente del propio usuario de prueba): listado, totales e indicadores; creación (obligatorios, importe, categoría, recálculo de la renovación, fecha fuera del calendario con sugerencia); categoría ajena rechazada en el servidor; edición; pausar, cancelar y reactivar (también con renovación vencida); eliminación (cancelar conserva, con pagos bloqueada y oferta de cancelar, pago aparecido tras abrir la confirmación rechazado por la BD); búsqueda, filtros y orden en la URL (se conservan al recargar; valores no válidos ignorados); detalle (enlace, recarga, eliminar desde el detalle vuelve al listado); anónimo → `/login` con `next` (listado y detalle); id ajeno → "Suscripción no encontrada" con `noindex` (con streaming la respuesta es HTTP 200, ARCHITECTURE §11.8); foco en los diálogos; 375 px sin desbordamiento.
+
+Modo dev: `tests/dev/dev-validation.spec.ts` recorre `/subscriptions` con parámetros en la URL, los diálogos de crear, editar, pausar, reactivar y eliminar con sus Server Actions y el detalle (navegación cliente y carga directa).
 
 ### Modo dev (`npm run test:dev`, issue #9)
 

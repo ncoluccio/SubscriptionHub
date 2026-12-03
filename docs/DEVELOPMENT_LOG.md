@@ -339,3 +339,32 @@ Notas: Testing reescribió el comentario de cabecera de su test. Verificación d
 
 ### 2026-12-03 · Orchestrator · Integración de `fix/test-server-ports` (PR #19)
 Comandos: `git push -u origin fix/test-server-ports` → OK; PR #19 → `develop` (`Closes #17`); CI run 47085965846 sobre `a08145b` → success (quality ✓; integración ✓; E2E ✓: 62 passed, log del servidor 0 errores, 20 avisos esperados; `test:dev` ✓: 3 passed, log de `next dev` 0 errores; 0 claves ni contraseñas en los logs). Esta entrada se añade a la rama antes del merge; el merge del PR #19 cierra la issue #17 a mano. Tras el merge no quedan issues abiertas.
+
+### 2026-12-03 · Orchestrator · Integración de `fix/test-server-ports` (PR #19, merge)
+Comandos: CI run sobre `db41fe5` (con la entrada del log) → success; `gh pr merge 19 --merge` → `ee9dc09`; issue #17 cerrada a mano. Sin issues ni PRs abiertos.
+
+### 2026-12-03 · Orchestrator · Etapa 5 — preparación
+Comandos: `git status` → limpio; `git fetch` → `develop` = `origin/develop` = `ee9dc09` (etapa 4 y fixes #14/#17 integrados); `gh issue list`/`gh pr list` → ninguno abierto; issue #20 «Etapa 5: gestión de suscripciones» creada; `git switch -c feature/05-subscriptions develop` → OK.
+Notas (decisiones del Orchestrator ante diferencias entre el prompt de la etapa y la documentación aprobada): (1) categoría obligatoria en el formulario con «Sin categoría» (null) como opción explícita (D2, RN-11); (2) próxima renovación estrictamente posterior al inicio y en el calendario de la periodicidad (check D5), propuesta automática ≥ hoy y corregible; (3) ancla = día de `start_date`, calculada en servidor; recálculo visible al cambiar inicio o periodicidad; (4) el listado no avanza fechas vencidas (sustituye a ARCHITECTURE §5); (5) indicadores Vencida/Hoy/Próxima (mañana..hoy+7)/Futura; cobertura con el umbral del proyecto (90 %), más estricto que el 80 % del prompt; búsqueda sin mayúsculas ni acentos (RF-06.1).
+
+### 2026-12-03 · Tarea 5.1 · Develop · Iteración 1 · Rama `feature/05-subscriptions`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: lint/typecheck/format:check → OK; `npm run test` → 39 archivos, 983 passed; `test:coverage` → 983 passed, 100 % líneas (99,81 % sentencias); `db reset` → OK; `db lint --schema public --fail-on warning` → sin errores; `test:db` → 2 archivos, 80 tests, PASS; `db:types` + `git diff --exit-code` → exit 0; `test:integration` → 9 archivos, 248 passed; `test:dev` → 1.ª ejecución 1 fallo en su nuevo recorrido (filtro `status=active` ocultaba la suscripción pausada), corregido → 4 passed, 0 errores/insights; `test:e2e` (3201) → 1.ª ejecución 78 passed / 1 failed (`auth-protection.spec.ts:45` esperaba el placeholder), corregido → 79 passed, log 0 errores; `build` → OK.
+Notas: migración `20261204120000_subscriptions_columns.sql` (privilegios de columna, issue #12); dominio `src/lib/domain/{dates,money,billing}.ts`; módulo `src/features/subscriptions/`; detalle `/subscriptions/[id]` (id ajena → HTTP 200 + `noindex` + «Suscripción no encontrada», §11.8); componentes shadcn `native-select`, `textarea`, `badge`; ajustes de tests de etapa 2 (`currency`/`updated_at` → 42501) y etapa 3 (placeholder).
+
+### 2026-12-03 · Tarea 5.1 · Testing · Iteración 1 · Rama `feature/05-subscriptions`
+Resultado: FAIL (H1 mayor: seed «Periódico digital» con renovación = inicio, no editable; H2 mayor: el estado cambiaba desde el formulario de edición sin confirmación ni elección de fecha vencida; H3 menor: comentarios «404»; H4 menor: falta `h2` del listado).
+Comandos: verificaciones Git → OK (`main` = `04cda6f`); secretos → ninguno; lint/typecheck/format:check → OK; `npm run test` → 39 archivos, 983 passed; `test:coverage` → 100 % líneas; `db reset`/`db lint` → OK; `test:db` → 80 PASS; `db:types` → sin diferencias; `test:integration` → 248 passed; `test:e2e` (3201) → 79 passed, log 0 errores; `test:dev` → 4 passed; `build` → OK; con sus regresiones: unitarios 1042 passed / 2 failed (H1), `testing-subscriptions.spec.ts` 2 passed / 1 failed (H2).
+Informe: docs/test-reports/etapa-05-suscripciones-iter-1.md
+Notas: tests añadidos por Testing: `tests/unit/testing-subscriptions-domain.test.ts` (58, referencia de fuerza bruta del calendario 2027–2028), `tests/unit/testing-seed-subscriptions.test.ts`, `tests/e2e/testing-subscriptions.spec.ts` (3). Testing considera aceptable el HTTP 200 del detalle ajeno (sin fuga en HTML ni payload RSC). Decisión del Orchestrator para H2: opción (b), el estado sigue editable y su cambio pide la misma confirmación. Los cambios de documentación de Develop estaban autorizados en el brief. Verificación del Orchestrator: comparación de hashes → Testing solo añadió sus 3 tests y su informe.
+
+### 2026-12-03 · Tarea 5.1 · Develop · Iteración 2 · Rama `feature/05-subscriptions`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: lint/typecheck/format:check → OK; `npm run test` → 41 archivos, 1044 passed; `test:coverage` → 100 % líneas; `db reset`/`db lint` → OK; `test:db` → 80 PASS; `db:types` → exit 0; `test:integration` → 248 passed; `test:e2e` (3201) → 83 passed, log 0 errores; `test:dev` → 4 passed, 0 errores/insights; `build` → OK.
+Notas: H1 seed → 2027-12-20; H2 `StatusChangeDialog` en modo solo confirmación (`onConfirmChoice`) desde el formulario de edición; H3 comentarios; H4 `h2` `sr-only`; nuevo E2E propio del cambio de estado en edición; ARCHITECTURE §11.5 y TESTING_GUIDELINES §3 actualizados.
+
+### 2026-12-03 · Tarea 5.1 · Testing · Iteración 2 · Rama `feature/05-subscriptions`
+Resultado: PASS (sin hallazgos nuevos).
+Comandos: verificaciones Git → OK (`main` = `04cda6f`); secretos → 0; lint/typecheck/format:check → OK; `npm run test` → 41 archivos, 1044 passed; `test:coverage` → 100 % líneas (465/465); `db reset`/`db lint` → OK; `test:db` → 80 PASS; `db:types` → exit 0; `test:integration` → 9 archivos, 248 passed; `test:e2e` (3201) → 86 passed, log 0 errores; `test:dev` → 4 passed, 0 errores/insights; `build` → OK.
+Informe: docs/test-reports/etapa-05-suscripciones-iter-2.md
+Notas: Testing añadió 3 E2E a `tests/e2e/testing-subscriptions.spec.ts` (Escape en la confirmación, cancelar desde la edición, edición sin cambio de estado). Verificación del Orchestrator: comparación de hashes → Testing solo modificó su spec y añadió su informe.
