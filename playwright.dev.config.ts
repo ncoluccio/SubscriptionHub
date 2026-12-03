@@ -6,7 +6,7 @@ import {
   DEV_SERVER_LOG_PATH,
   NEXT_ENV_BACKUP_PATH,
 } from "./tests/dev/helpers/dev-log";
-import { loadTestEnvFile, resolveSupabaseTestEnv } from "./tests/helpers/test-env";
+import { loadTestEnvFile, resolveDevCheckPort, resolveSupabaseTestEnv } from "./tests/helpers/test-env";
 
 /**
  * Comprobación del modo dev (`npm run test:dev`, issue #9): recorre las rutas públicas y
@@ -26,8 +26,9 @@ const hasSupabaseConfig = Boolean(
 );
 const supabase = hasSupabaseConfig ? resolveSupabaseTestEnv(process.env) : null;
 
-// Puerto propio (por defecto 3100) para no chocar con `npm run dev` (3000) ni con los E2E.
-const port = process.env.DEV_CHECK_PORT?.trim() || "3100";
+// Puerto propio (`DEV_CHECK_PORT` o `DEFAULT_DEV_CHECK_PORT`, tests/helpers/test-env.ts) para
+// no chocar con `npm run dev` ni con los E2E.
+const port = resolveDevCheckPort(process.env);
 const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({

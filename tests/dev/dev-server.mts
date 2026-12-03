@@ -5,7 +5,9 @@
  * (tests/dev/helpers/dev-log.ts). Antes guarda una copia de `next-env.d.ts` (que
  * `next dev` reescribe) para que el teardown la restaure.
  *
- * Se ejecuta directamente con Node (>= 24, eliminación de tipos), sin dependencias.
+ * Se ejecuta directamente con Node (>= 24, eliminación de tipos), sin dependencias. El
+ * puerto es obligatorio: lo calcula playwright.dev.config.ts con `resolveDevCheckPort`
+ * (tests/helpers/test-env.ts), sin repetir aquí el valor por defecto (issue #17).
  * Playwright termina el árbol de procesos al acabar (grupo de procesos en Linux,
  * `taskkill /T` en Windows).
  */
@@ -13,7 +15,13 @@ import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-const port = process.argv[2] ?? "3100";
+const port = process.argv[2]?.trim();
+if (!port) {
+  console.error(
+    "[servidor dev] uso: node tests/dev/dev-server.mts <puerto>, con DEV_CHECK_SERVER_LOG, DEV_CHECK_NEXT_ENV_BACKUP y DEV_CHECK_DIST_DIR.",
+  );
+  process.exit(1);
+}
 const logPath = process.env.DEV_CHECK_SERVER_LOG;
 const backupPath = process.env.DEV_CHECK_NEXT_ENV_BACKUP;
 if (!logPath || !backupPath || !process.env.DEV_CHECK_DIST_DIR) {
