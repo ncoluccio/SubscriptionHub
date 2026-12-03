@@ -4,7 +4,9 @@
  * la consola y copiando la de `next start` al log que indica `E2E_SERVER_LOG`, que el
  * teardown revisa en busca de errores (tests/e2e/helpers/server-log.ts).
  *
- * Se ejecuta directamente con Node (>= 24, eliminación de tipos), sin dependencias.
+ * Se ejecuta directamente con Node (>= 24, eliminación de tipos), sin dependencias. El
+ * puerto es obligatorio: lo calcula playwright.config.ts a partir de `resolveE2EBaseUrl`
+ * (tests/helpers/test-env.ts), sin repetir aquí el valor por defecto (issue #14).
  * Playwright termina el árbol de procesos al acabar (grupo de procesos en Linux,
  * `taskkill /T` en Windows).
  */
@@ -12,10 +14,10 @@ import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-const port = process.argv[2] ?? "3000";
+const port = process.argv[2]?.trim();
 const logPath = process.env.E2E_SERVER_LOG;
-if (!logPath) {
-  console.error("[servidor E2E] falta E2E_SERVER_LOG (ruta del log del servidor).");
+if (!port || !logPath) {
+  console.error("[servidor E2E] uso: node tests/e2e/web-server.mts <puerto>, con E2E_SERVER_LOG (ruta del log).");
   process.exit(1);
 }
 
