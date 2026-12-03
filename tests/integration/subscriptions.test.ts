@@ -106,8 +106,10 @@ describe("subscriptions: restricciones", () => {
     await expectInsertRejected({ amount }, PG.checkViolation);
   });
 
+  // Etapa 5: `currency` ya no es insertable por `authenticated` (privilegios de columna):
+  // cualquier valor, también "USD", se rechaza con 42501 antes de la check (RN-13).
   it("rechaza una moneda distinta de EUR", async () => {
-    await expectInsertRejected({ currency: "USD" }, PG.checkViolation);
+    await expectInsertRejected({ currency: "USD" }, PG.insufficientPrivilege);
   });
 
   it.each([
@@ -257,18 +259,29 @@ describe("subscriptions: precio y pagos (D3, D7)", () => {
 });
 
 describe("subscriptions: updated_at", () => {
-  it("actualiza updated_at en cada modificación, conserva created_at e ignora el valor del cliente", async () => {
+  it("actualiza updated_at en cada modificación y conserva created_at", async () => {
     const subscription = await insertSubscription(ana);
     expect(subscription.updated_at).toBe(subscription.created_at);
+
+    const { error } = await ana.client.from("subscriptions").update({ status: "paused" }).eq("id", subscription.id);
+
+    expect(error).toBeNull();
+    const stored = await readSubscription(ana.client, subscription.id);
+    expect(stored).toMatchObject({ status: "paused", created_at: subscription.created_at });
+    expect(Date.parse(stored?.updated_at ?? "")).toBeGreaterThan(Date.parse(subscription.updated_at));
+  });
+
+  // Etapa 5: `updated_at` ya no es modificable por `authenticated` (privilegios de columna):
+  // enviarlo rechaza toda la sentencia con 42501 (antes se ignoraba por el trigger).
+  it("rechaza un updated_at enviado por el cliente (42501) sin cambiar la fila", async () => {
+    const subscription = await insertSubscription(ana);
 
     const { error } = await ana.client
       .from("subscriptions")
       .update({ status: "paused", updated_at: "2000-01-01T00:00:00Z" })
       .eq("id", subscription.id);
 
-    expect(error).toBeNull();
-    const stored = await readSubscription(ana.client, subscription.id);
-    expect(stored).toMatchObject({ status: "paused", created_at: subscription.created_at });
-    expect(Date.parse(stored?.updated_at ?? "")).toBeGreaterThan(Date.parse(subscription.updated_at));
+    expectPgError(error, PG.insufficientPrivilege);
+    expect(await readSubscription(ana.client, subscription.id)).toEqual(subscription);
   });
 });

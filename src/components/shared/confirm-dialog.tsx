@@ -27,6 +27,10 @@ interface ConfirmDialogProps {
   pending: boolean;
   /** Error de la última confirmación (se anuncia con `role="alert"`). */
   error?: string | null;
+  /** Texto del botón que cierra sin hacer nada (por defecto "Cancelar", o "Cerrar" si no se puede confirmar). */
+  cancelLabel?: string;
+  /** Estilo del botón de confirmación: destructivo (por defecto) o principal. */
+  confirmVariant?: "destructive" | "default";
   /** `false` si la acción no está permitida: solo se ofrece cerrar el diálogo. */
   canConfirm?: boolean;
   onConfirm: () => void;
@@ -51,6 +55,8 @@ export function ConfirmDialog({
   pending,
   error,
   canConfirm = true,
+  cancelLabel,
+  confirmVariant = "destructive",
   onConfirm,
   finalFocus,
   children,
@@ -71,9 +77,11 @@ export function ConfirmDialog({
         {children}
         {error ? <FormAlert variant="error" message={error} /> : null}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>{canConfirm ? "Cancelar" : "Cerrar"}</AlertDialogCancel>
+          <AlertDialogCancel disabled={pending}>
+            {cancelLabel ?? (canConfirm ? "Cancelar" : "Cerrar")}
+          </AlertDialogCancel>
           {canConfirm ? (
-            <AlertDialogAction variant="destructive" disabled={pending} onClick={onConfirm}>
+            <AlertDialogAction variant={confirmVariant} disabled={pending} onClick={onConfirm}>
               {pending ? (
                 <>
                   <Loader2 aria-hidden="true" className="animate-spin" />

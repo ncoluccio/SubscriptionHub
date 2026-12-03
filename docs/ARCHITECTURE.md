@@ -38,10 +38,9 @@ src/
     (auth)/reset-password/page.tsx
     (app)/layout.tsx                 # shell autenticado (verifica la sesión): navegación, cabecera, logout
     (app)/dashboard/page.tsx
-    (app)/subscriptions/page.tsx     # listado + búsqueda/filtros
-    (app)/subscriptions/new/page.tsx
-    (app)/subscriptions/[id]/page.tsx       # detalle + pagos
-    (app)/subscriptions/[id]/edit/page.tsx
+    (app)/subscriptions/page.tsx     # listado + totales + búsqueda/filtros; crear/editar en diálogos (§11)
+    (app)/subscriptions/[id]/page.tsx       # detalle (+ pagos en la etapa 6)
+    (app)/subscriptions/[id]/not-found.tsx  # "Suscripción no encontrada"
     (app)/categories/page.tsx
     (app)/payments/page.tsx          # historial global
     auth/confirm/route.ts            # callback de los enlaces de correo (verifyOtp)
@@ -50,11 +49,11 @@ src/
   components/
     ui/                              # shadcn/ui (generado)
     layout/                          # app-shell, main-nav, mobile-nav, theme-provider
-    shared/                          # empty-state, placeholder-page, form-alert, confirm-dialog (money, etapa 5)
+    shared/                          # empty-state, placeholder-page, form-alert, confirm-dialog
   features/
     auth/        actions.ts schemas.ts routes.ts errors.ts session.ts components/
     categories/  actions.ts queries.ts schemas.ts errors.ts filters.ts colors.ts defaults.ts types.ts components/  (§10)
-    subscriptions/ actions.ts queries.ts schemas.ts components/
+    subscriptions/ actions.ts queries.ts schemas.ts errors.ts filters.ts status.ts labels.ts types.ts components/  (§11)
     payments/    actions.ts queries.ts schemas.ts components/
     dashboard/   queries.ts components/ (charts, stats, upcoming)
   lib/
@@ -214,7 +213,7 @@ La regla "fecha no futura" (RN-10) se valida en Zod con la fecha de `Europe/Madr
 ### Seguridad (RLS y privilegios)
 
 - `enable row level security` y `force row level security` en las tres tablas.
-- Privilegios mínimos: `revoke all` a `public`, `anon`, `authenticated` y `service_role`; `grant select, insert, update, delete` solo a `authenticated`. Desde la etapa 4, en `categories` el `insert` y el `update` son por columnas: `authenticated` solo puede indicar `user_id`, `name` y `color` al crear (migración `20261203120000_categories_insert_columns.sql`, H4 issue #12; `id`, `created_at` y `updated_at` toman siempre su valor por defecto) y solo puede actualizar `name` y `color` (migración `20261202130000_categories_update_columns.sql`, H3); detalle en §10.6. **Directriz para toda tabla nueva o modificada (etapas 5–6: `subscriptions` y `payments`)**: sin `insert` ni `update` de tabla para `authenticated`; `grant insert (<columnas que el usuario puede indicar>)` y `grant update (<columnas editables>)`, nunca `id`, `created_at` ni `updated_at` (y `user_id` solo en `insert`, protegido por RLS). `anon` no tiene ningún privilegio (sin sesión, cualquier operación falla con `42501`). `config.jsonc` fija `api.auto_expose_new_tables = false` para que en local ninguna tabla se exponga sin GRANT explícito.
+- Privilegios mínimos: `revoke all` a `public`, `anon`, `authenticated` y `service_role`; `grant select, insert, update, delete` solo a `authenticated`. Desde la etapa 4, en `categories` el `insert` y el `update` son por columnas: `authenticated` solo puede indicar `user_id`, `name` y `color` al crear (migración `20261203120000_categories_insert_columns.sql`, H4 issue #12; `id`, `created_at` y `updated_at` toman siempre su valor por defecto) y solo puede actualizar `name` y `color` (migración `20261202130000_categories_update_columns.sql`, H3); detalle en §10.6. Desde la etapa 5, también `subscriptions` (migración `20261204120000_subscriptions_columns.sql`, §11.7): `insert` de `user_id`, `category_id`, `name`, `description`, `website_url`, `amount`, `billing_cycle`, `status`, `start_date`, `billing_anchor_day`, `next_billing_date` y `cancelled_at`, y `update` de las mismas salvo `user_id` (nunca `id`, `currency`, `created_at` ni `updated_at`). **Directriz para toda tabla nueva o modificada (etapa 6: `payments`)**: sin `insert` ni `update` de tabla para `authenticated`; `grant insert (<columnas que el usuario puede indicar>)` y `grant update (<columnas editables>)`, nunca `id`, `created_at` ni `updated_at` (y `user_id` solo en `insert`, protegido por RLS). `anon` no tiene ningún privilegio (sin sesión, cualquier operación falla con `42501`). `config.jsonc` fija `api.auto_expose_new_tables = false` para que en local ninguna tabla se exponga sin GRANT explícito.
 - Una política por operación y tabla, `to authenticated`:
 
 | Tabla | select (`using`) | insert (`with check`) | update (`using` / `with check`) | delete (`using`) |
@@ -353,10 +352,10 @@ export async function createSubscription(input: unknown): Promise<ActionResult<S
 
 **Dominio** (`src/lib/domain`)
 
-- `money.ts`: `toCents`, `fromCents`, `formatEUR`.
-- `billing.ts`: `annualCostCents(amountCents, cycle)` (entero, RN-01), `monthlyFromAnnualCents(annualCents)` (divide entre 12 y redondea half-up; solo para mostrar, RN-04), `getNextRenewalDate(startDate, cycle, status, today)` (`null` si `status` no es `active`, RN-07; si no, RN-05/RN-06, calculada desde el ancla = día de `startDate`; se usa para fijar `next_billing_date` al crear/editar y para avanzarla al mostrar si la almacenada es anterior a hoy), `isRenewalWithin(date, today, days)` (límites incluidos), `summarizeSpending(subscriptions)` (suma de costes anuales de las `active`, total y por categoría, RN-02, RN-03).
+- `money.ts`: `parseEuroAmount` (texto del formulario → céntimos, sin coma flotante), `toCents`, `fromCents`, `formatEUR`, `formatAmountInput`.
+- `billing.ts`: `annualCostCents(amountCents, cycle)` (entero, RN-01), `monthlyFromAnnualCents(annualCents)` (divide entre 12 y redondea half-up; solo para mostrar, RN-04), `summarizeSpending`/`summarizeSubscriptions` (suma de costes anuales de las `active`, total y por categoría, RN-02, RN-03), `getAnchorDay`, `getRenewalDate(startDate, cycle, n)` (RN-05/RN-06 desde el ancla), `isOnBillingCalendar`, `proposeNextBillingDate(startDate, cycle, today)` (primera fecha del calendario ≥ hoy y > inicio), `nearestBillingDate` (sugerencia del error) y `getRenewalIndicator(status, date, today)` (`null` si no es `active`, RN-07). **La fecha almacenada no se avanza al mostrarla** (etapa 5, §11.4): sustituye al antiguo `getNextRenewalDate(..., today)` previsto para avanzarla.
 - Regla de agregación (RN-04): se suman siempre costes anuales en céntimos enteros y se divide entre 12 una sola vez, sobre el total, al mostrar. Nunca se suman equivalentes mensuales ya redondeados. El mensual por categoría se redondea por separado, así que la suma de las barras puede diferir del total mensual en hasta 1 céntimo por categoría; el total es la referencia (RN-03).
-- `dates.ts`: `todayInMadrid()`, `addMonthsClamped`, formato en español.
+- `dates.ts`: fechas como texto `YYYY-MM-DD` con aritmética en UTC (independiente de la zona del proceso): `todayInMadrid(now?)`, `addMonthsClamped`, `addDays`, `daysBetween`, `monthsBetween`, `compareIsoDates`, `formatDate` (`dd/mm/aaaa`).
 
 ## 6. Tema, idioma y UI
 
@@ -411,7 +410,7 @@ Ya no hay secretos de Supabase en GitHub: CI no depende de ningún proyecto remo
 - Job `integration` (**obligatorio**, sin `if`): `npm ci` (instala la CLI `supabase` fijada en `package.json`) → `npx supabase start -x studio,imgproxy,storage-api,realtime,edge-runtime,logflare,vector,supavisor` (Postgres, Auth, PostgREST, Kong, pg-meta y Mailpit, necesario desde la etapa 3 porque la confirmación de correo está activada; stdout descartado porque incluye las claves locales) → `npx supabase db reset` (migraciones y seed desde cero) → `npx supabase db lint --schema public --fail-on warning` → `npm run test:db` (pgTAP) → `npm run db:types` + `git diff --exit-code src/types/database.ts` (tipos al día) → genera `.env.test.local` desde `npx supabase status -o env` (URL, clave publicable y `MAILPIT_URL`; enmascara con `::add-mask::` todas las claves y secretos, no imprime nada y borra el archivo temporal) → `npm run test:integration` → `npx supabase stop --no-backup` (siempre). Si cualquier paso falla (Docker, CLI, migración, tests), el job y el workflow fallan.
 - Job `e2e` (**obligatorio** desde la etapa 3, sin `if`; Chromium): `npm ci` → Supabase local con Mailpit (mismos servicios que `integration`) → `npx supabase db reset` → genera `.env.test.local` igual que `integration` → `npx playwright install --with-deps chromium` → `npm run test:e2e` (compila y arranca la app con `NODE_ENV=test`; `E2E_BASE_URL` y `NEXT_PUBLIC_SITE_URL` = `http://localhost:3000`) → `npm run test:dev` (comprobación del modo dev, §7: `next dev` en el puerto 3100 contra el mismo Supabase local; con `if: ${{ !cancelled() && steps.playwright-install.outcome == 'success' }}`, así que se ejecuta aunque fallen los E2E —el job falla igualmente— siempre que el entorno se haya preparado; H11 issue #7) → publica `playwright-report/` y `playwright-report-dev/` como artefactos → `npx supabase stop --no-backup` (siempre). Producción nunca se toca.
 - El job `check-secrets` de la etapa 1 se ha **eliminado**: existía para decidir si había secretos de un proyecto remoto de pruebas y exigir `SUPABASE_PRODUCTION_PROJECT_REF`; con Supabase local en el runner no hay secretos que comprobar y la integración ya no puede omitirse.
-- Scripts (`package.json`): `dev`, `build`, `start`, `lint`, `typecheck` (`next typegen && tsc --noEmit`), `format` / `format:check` (Prettier), `test` = Vitest solo sobre `tests/unit/` (no necesita red ni credenciales); `test:coverage` = lo mismo con `@vitest/coverage-v8` y umbral del 90 % de líneas en `src/lib/domain/`, en los módulos puros de autenticación (`src/features/auth/schemas.ts`, `routes.ts`, `errors.ts`, `src/lib/site-url.ts` y `src/lib/supabase/cookie-options.ts`, etapa 3), en `src/lib/validation.ts` y en los módulos puros de categorías (`src/features/categories/schemas.ts`, `errors.ts`, `filters.ts`, `colors.ts` y `defaults.ts`, etapa 4); `test:integration` = Vitest sobre `tests/integration/` (carga `.env.test.local`, aplica la guardia; falla con un mensaje claro si falta la configuración); `test:db` = `supabase test db` (pgTAP, `supabase/tests/database/`); `db:types` = `supabase gen types typescript --local --schema public > src/types/database.ts && prettier --write src/types/database.ts`; `test:e2e` = Playwright (compila y arranca la app si `E2E_BASE_URL` es local). `test:dev` = Playwright con `playwright.dev.config.ts` contra `next dev` (§7, issue #9).
+- Scripts (`package.json`): `dev`, `build`, `start`, `lint`, `typecheck` (`next typegen && tsc --noEmit`), `format` / `format:check` (Prettier), `test` = Vitest solo sobre `tests/unit/` (no necesita red ni credenciales); `test:coverage` = lo mismo con `@vitest/coverage-v8` y umbral del 90 % de líneas en `src/lib/domain/`, en los módulos puros de autenticación (`src/features/auth/schemas.ts`, `routes.ts`, `errors.ts`, `src/lib/site-url.ts` y `src/lib/supabase/cookie-options.ts`, etapa 3), en `src/lib/validation.ts` y en los módulos puros de categorías (`src/features/categories/schemas.ts`, `errors.ts`, `filters.ts`, `colors.ts` y `defaults.ts`, etapa 4) y en los de suscripciones (`src/features/subscriptions/schemas.ts`, `errors.ts`, `filters.ts`, `status.ts` y `labels.ts`, etapa 5); `test:integration` = Vitest sobre `tests/integration/` (carga `.env.test.local`, aplica la guardia; falla con un mensaje claro si falta la configuración); `test:db` = `supabase test db` (pgTAP, `supabase/tests/database/`); `db:types` = `supabase gen types typescript --local --schema public > src/types/database.ts && prettier --write src/types/database.ts`; `test:e2e` = Playwright (compila y arranca la app si `E2E_BASE_URL` es local). `test:dev` = Playwright con `playwright.dev.config.ts` contra `next dev` (§7, issue #9).
 - Vercel conectado al repositorio: despliegue de producción desde la rama `main`.
 
 ## 9. Supabase local, migraciones, tipos, seed y decisiones de modelo de datos (etapa 2)
@@ -563,7 +562,82 @@ Consecuencias documentadas:
 - Las Server Actions no confían en la interfaz: validan cada campo, ignoran los no declarados y filtran por el `user_id` de la sesión. Un id ajeno (p. ej. manipulando la petición de la Server Action) no modifica ni borra nada y devuelve el mismo mensaje que un id inexistente (E2E de seguridad).
 - Columnas protegidas también en la BD al crear (H4 issue #12, migración `20261203120000_categories_insert_columns.sql`): `revoke insert` de tabla y `grant insert (user_id, name, color)` a `authenticated`. Un `INSERT`/`POST` (o `upsert`) que incluya `id`, `created_at` o `updated_at` se rechaza entero con `42501` y no crea ninguna fila, también con la API REST directa; esas columnas toman siempre su valor por defecto. `user_id` sigue siendo insertable (su valor por defecto es `auth.uid()` y RLS rechaza cualquier otro). El trigger de predeterminadas (D16) y el seed insertan como `postgres` y no les afecta. Verificado con pgTAP (`column_privs_are`) e integración (`categories-management.test.ts`, «columnas protegidas al crear (H4)»).
 - Columnas protegidas también en la BD al modificar (H3, migración `20261202130000_categories_update_columns.sql`): `revoke update` de tabla y `grant update (name, color)` a `authenticated`. Un `UPDATE`/`PATCH` que incluya `id`, `user_id`, `created_at` o `updated_at` (aunque sea con su propio valor o junto a `name`) se rechaza entero con `42501`, también con la API REST directa; `updated_at` lo sigue fijando el trigger (`before update`: los privilegios de columna se comprueban sobre las columnas de la sentencia, no sobre lo que cambia un trigger). Verificado con pgTAP (`column_privs_are`) e integración (`categories-management.test.ts`, «columnas protegidas»).
-- **Patrón obligatorio para las etapas 5–6** (INSERT y UPDATE por columnas, §3): en `subscriptions` y `payments`, `revoke insert, update` de tabla a `authenticated`; `grant insert` solo de `user_id` y las columnas que el formulario envía al crear (nunca `id`, `created_at`, `updated_at` ni columnas que calcule la BD o un trigger) y `grant update` solo de las columnas editables (nunca `id`, `user_id`, `created_at`, `updated_at`); en `payments`, sin `update` si los pagos no se editan (RF-04). Con una migración nueva, sus tests pgTAP (`table_privs_are`/`column_privs_are`) e integración (insertar y actualizar con columnas protegidas → `42501` sin cambios), y revisando los tests que hoy esperan que un `created_at`/`updated_at` enviado se ignore (pasarán a `42501`).
+- **Patrón obligatorio para las etapas 5–6** (INSERT y UPDATE por columnas, §3; aplicado a `subscriptions` en la etapa 5, §11.7): en `subscriptions` y `payments`, `revoke insert, update` de tabla a `authenticated`; `grant insert` solo de `user_id` y las columnas que el formulario envía al crear (nunca `id`, `created_at`, `updated_at` ni columnas que calcule la BD o un trigger) y `grant update` solo de las columnas editables (nunca `id`, `user_id`, `created_at`, `updated_at`); en `payments`, sin `update` si los pagos no se editan (RF-04). Con una migración nueva, sus tests pgTAP (`table_privs_are`/`column_privs_are`) e integración (insertar y actualizar con columnas protegidas → `42501` sin cambios), y revisando los tests que hoy esperan que un `created_at`/`updated_at` enviado se ignore (pasarán a `42501`).
 - Sin `service_role` ni claves administrativas en el frontend; RLS sin cambios.
 
 Pruebas: `tests/unit/category-*.test.ts` y `validation.test.ts`; `tests/integration/categories-management.test.ts` (además de `categories.test.ts` de la etapa 2); `supabase/tests/database/schema.test.sql` (D16); `tests/e2e/categories.spec.ts`; y el recorrido de categorías en `tests/dev/dev-validation.spec.ts`. Detalle en `TESTING_GUIDELINES.md` §3 «Categorías (etapa 4)».
+
+## 11. Suscripciones (etapa 5)
+
+Gestión de suscripciones en `/subscriptions` y `/subscriptions/[id]` (RF-03, RF-06, RN-01 a RN-09, RN-11 a RN-13). Sigue el patrón de categorías (§10): mismos pasos de Server Action, traducción de errores, diálogos y componentes compartidos. Crear y editar se hacen en un diálogo (no hay rutas `new` ni `edit`).
+
+### 11.1 Módulo `src/features/subscriptions/`
+
+| Archivo | Tipo | Contenido |
+|---|---|---|
+| `labels.ts` | Puro | Textos en español de periodicidades (y su unidad: "mes", "trimestre"…), estados, indicadores de renovación, "Sin categoría" y "—" |
+| `schemas.ts` | Puro | Esquemas Zod de crear, editar, cambiar de estado y eliminar; campos permitidos por operación; mensajes en español; `NO_CATEGORY_VALUE = "none"` |
+| `errors.ts` | Puro | `getSubscriptionErrorMessage(error, operation)`: códigos de PostgreSQL/PostgREST → mensajes fijos (con campo o motivo asociado) |
+| `filters.ts` | Puro | Lectura y construcción de los parámetros de la URL, búsqueda sin mayúsculas ni acentos, filtros, 8 órdenes, contador "N de M suscripciones" |
+| `status.ts` | Puro | Transiciones de estado, `resolveCancelledAt` (RN-09), `needsRenewalReview` (reactivación con renovación vencida), mensajes de éxito |
+| `types.ts` | Tipos | `SubscriptionItem` (importe en céntimos, categoría embebida, número de pagos) y `CategoryOption` |
+| `queries.ts` | Servidor | `listSubscriptionsPageData(userId)` y `getSubscriptionDetail(userId, id)` |
+| `actions.ts` | Server Actions | `createSubscription`, `updateSubscription`, `changeSubscriptionStatus`, `deleteSubscription` |
+| `components/` | UI | `subscriptions-view` (listado cliente: filtros, contador, tarjetas, estados vacío y sin resultados), `subscriptions-summary` ("Totales generales"), `subscriptions-filters`, `subscription-card`, `subscription-badges` (estado e indicador), `subscription-actions-menu`, `subscription-form-dialog`, `status-change-dialog`, `delete-subscription-dialog`, `use-subscription-dialogs` (hook común del listado y del detalle), `subscription-detail-actions`, `subscriptions-skeleton` y `subscriptions-error` |
+
+La lógica de importes, fechas y renovaciones está en `src/lib/domain/` (`money.ts`, `dates.ts`, `billing.ts`; §5), sin React ni Supabase. Componentes reutilizados: `ConfirmDialog` (nuevas props opcionales `cancelLabel` y `confirmVariant`, compatibles con categorías), `FormAlert`, `validateInput`, y de categorías `ColorSwatch` y `UNCATEGORIZED_COLOR` (importación entre features limitada a esos dos elementos de presentación). Añadidos con la CLI de shadcn (sin dependencias nuevas): `ui/native-select.tsx`, `ui/textarea.tsx` y `ui/badge.tsx`.
+
+### 11.2 Lectura, listado y filtros
+
+- `/subscriptions` (Server Component, `instant = false`, `requireUser`, `<Suspense>` con esqueleto) hace **dos consultas en paralelo**, sin N+1: `subscriptions` con la categoría embebida y `payments(count)` (FK compuestas, sujetas a RLS) y las categorías del usuario (para el formulario y el filtro). Calcula `today = todayInMadrid()` en el servidor y lo pasa a la vista.
+- Los totales ("Totales generales": total, activas, gasto mensual y anual equivalente de las activas) se calculan sobre **todas** las suscripciones con `summarizeSubscriptions` (RN-02 a RN-04), no sobre el resultado filtrado. No hay gráficos (etapa 7).
+- Búsqueda, filtros y orden se aplican en el cliente sobre los datos cargados y se reflejan en la URL con `history.replaceState` (como en §10.2): `q`, `category` (uuid propio o `none`), `status`, `cycle`, `sort` (`renewal-asc` por defecto, `renewal-desc`, `name-asc/desc`, `amount-asc/desc`, `monthly-asc/desc`). Los valores no válidos se ignoran (también una categoría ajena). Al ordenar por renovación, las `paused`/`cancelled` van siempre al final; los empates se resuelven por nombre y después por id.
+- Detalle `/subscriptions/[id]` (`instant = false`, `requireUser` con `next` a la propia ruta): una consulta filtrada por `id` y `user_id`; un id no UUID, inexistente o ajeno llama a `notFound()` ("Suscripción no encontrada"). El historial de pagos llega en la etapa 6 (hoy, texto neutro).
+
+### 11.3 Validaciones
+
+| Campo | Regla (Zod, cliente y servidor) | Barrera en la BD |
+|---|---|---|
+| Nombre | Obligatorio, NFC y recortado, 1–100 | `check (char_length(trim(name)) between 1 and 100)` |
+| Descripción | Opcional, ≤ 500; vacía → `null` | `check (char_length(description) <= 500)` |
+| Sitio web | Opcional, solo `http`/`https` con host, ≤ 2048; vacío → `null`. Se muestra con `target="_blank"` y `rel="noopener noreferrer"` | `check` de longitud y regex |
+| Importe | `^\d{1,5}([.,]\d{1,2})?$`, > 0; se convierte a céntimos sin coma flotante (`parseEuroAmount`) y se guarda con `fromCents` | `check (amount > 0 and amount <= 99999.99)`; `currency` no es escribible (siempre `EUR`) |
+| Periodicidad / estado | Enumerados | Tipos `enum` |
+| Categoría | **Obligatorio elegir**: uuid o `none` (→ `null`); la Server Action comprueba que es propia antes de escribir | RLS `with check` + FK compuesta |
+| Fecha de inicio | `YYYY-MM-DD` válida | `date` |
+| Próxima renovación | Posterior a la fecha de inicio y en el calendario de la periodicidad (n ≥ 1, RN-06); si no, el error sugiere la fecha válida más cercana. Se admite una fecha vencida del calendario | `check` D5 (ancla, día y mes del calendario, `>= start_date`) |
+
+El día ancla (`billing_anchor_day`) lo calcula el servidor (`getAnchorDay(startDate)`); el cliente nunca lo envía. `validateInput` solo lee los campos declarados: `user_id`, `currency`, `cancelled_at`, `billing_anchor_day` o fechas de auditoría enviados por el cliente se descartan.
+
+### 11.4 Renovaciones, hora y dinero
+
+- **Hoy** = `todayInMadrid()` (RN-08); fechas como texto `YYYY-MM-DD` con aritmética en UTC, sin depender de la zona del proceso.
+- **La fecha almacenada nunca se avanza automáticamente** (ni al leer ni al mostrar): una renovación pasada se muestra como "Vencida" hasta que el usuario la cambie (y, desde la etapa 6, al registrar el pago). Avanzarla en silencio ocultaría renovaciones pendientes de pago.
+- Propuesta del formulario: `proposeNextBillingDate(start, cycle, today)` = primera fecha del calendario ≥ hoy y > inicio. Al cambiar inicio o periodicidad se recalcula y se anuncia con un aviso (`role="status"`).
+- Indicador (`getRenewalIndicator`, solo `active`): Vencida (< hoy), Hoy, Próxima (mañana a hoy + 7), Futura (> hoy + 7). `paused`/`cancelled`: "—" sin indicador (RN-07).
+- Dinero en céntimos enteros; mensual equivalente = anual / 12 con redondeo half-up solo al mostrar; formato `Intl.NumberFormat('es-ES', EUR)` (que, por la regla de CLDR, no agrupa los importes de 4 cifras: `1234,56 €`).
+
+### 11.5 Estados (RF-03.4, RN-07, RN-09)
+
+- Cualquier estado puede pasar a cualquier otro distinto, siempre con confirmación: desde las acciones rápidas (menú y detalle) o desde el campo «Estado» del formulario de edición. Al guardar la edición con un estado distinto del actual se abre el mismo `StatusChangeDialog` (modo solo confirmación, `onConfirmChoice`) con los datos del formulario; «Volver» no guarda nada y conserva lo escrito; al confirmar se guarda con `updateSubscription` y la fecha elegida. Si el estado no cambia, se guarda sin diálogo. El servidor valida el estado con Zod y aplica `resolveCancelledAt` en ambas acciones. `cancelled_at` se fija al cancelar (se conserva si ya estaba cancelada) y se limpia al pasar a activa o pausada (`resolveCancelledAt`).
+- Reactivar con la renovación vencida (la almacenada o, al editar, la del formulario) abre una elección: conservar la fecha o actualizarla a la propuesta. El servidor valida la nueva fecha con el calendario de la suscripción almacenada. No se generan pagos.
+
+### 11.6 Operaciones (Server Actions) y errores
+
+Mismos pasos que §10.4: `validateInput` → `getUser()` → operación con el cliente de la sesión filtrada por `id` **y** `user_id` con `.select().maybeSingle()` (sin fila → "No se encontró la suscripción…", igual para un id ajeno o inexistente) → `revalidatePath` de `/subscriptions`, del detalle y de `/categories` (cambia su contador) → `{ ok: true, data: { subscription, message } }` o `{ ok: false, error, fieldErrors?, reason? }`. `insert` sin `user_id` (`default auth.uid()`).
+
+Traducción (`errors.ts`): `23503`/`42501` al crear o editar → categoría no disponible (asociado al campo); `23503` al eliminar → "tiene pagos registrados" con `reason: "has-payments"`; `23514`/`23502`/`22001`/`22P02`/`22007`/`22008` → datos no válidos; `42501` → sin permiso; JWT de PostgREST → sesión caducada; otro → mensaje genérico de la operación. Nunca se muestra `message` ni `details`.
+
+**Eliminar** (RN-11, D3): comprobación previa del número de pagos y, ante concurrencia, el `23503` de la FK NO ACTION. Con pagos, el diálogo explica que no se puede eliminar y ofrece "Cancelar la suscripción". Desde el detalle, la acción elimina y redirige al listado en el servidor (`redirect`), para evitar que la revalidación vuelva a renderizar el detalle ya inexistente.
+
+### 11.7 Seguridad
+
+- Identidad verificada en las páginas (`requireUser`) y en cada Server Action; RLS como barrera final (§3).
+- Migración `20261204120000_subscriptions_columns.sql`: `revoke insert, update` de tabla a `authenticated`; `grant insert (user_id, category_id, name, description, website_url, amount, billing_cycle, status, start_date, billing_anchor_day, next_billing_date, cancelled_at)` y `grant update` de las mismas salvo `user_id`. Un `INSERT`/`UPDATE` con `id`, `currency`, `created_at` o `updated_at` (o `user_id` al actualizar) se rechaza entero con `42501`, también con la API REST directa. Consecuencia: los tests de la etapa 2 que enviaban `currency = 'USD'` o `updated_at` ahora esperan `42501`. Verificado con pgTAP (`subscriptions_privileges.test.sql`) e integración.
+
+### 11.8 Limitaciones y decisiones
+
+- Con Cache Components y streaming, `notFound()` en el detalle responde **HTTP 200** con `<meta name="robots" content="noindex">` y la interfaz de "Suscripción no encontrada" (la respuesta ya ha empezado cuando se resuelve la consulta). No se filtra ningún dato ajeno; los E2E comprueban la interfaz y el `noindex`.
+- Sin gráficos ni próximas renovaciones del dashboard (etapa 7) ni historial de pagos (etapa 6).
+
+Pruebas: `tests/unit/domain-{dates,money,billing}.test.ts` y `subscription-*.test.ts`; `tests/integration/subscriptions-management.test.ts` (además de `subscriptions.test.ts` de la etapa 2); `supabase/tests/database/subscriptions_privileges.test.sql`; `tests/e2e/subscriptions.spec.ts`; y el recorrido de suscripciones en `tests/dev/dev-validation.spec.ts`. Detalle en `TESTING_GUIDELINES.md` §3 «Suscripciones (etapa 5)».

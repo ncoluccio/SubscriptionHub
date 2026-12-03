@@ -98,10 +98,11 @@ from (
     ('a1111111-1111-4111-8111-111111111111'::uuid, 'Entretenimiento', 'HBO Max',
       null, null, 9.99, 'monthly', 'cancelled',
       '2025-06-20'::date, '2026-10-20'::date, '2026-09-20 10:00:00+02'::timestamptz),
-    -- Sin categoría y con inicio futuro (próxima renovación = fecha de inicio).
+    -- Sin categoría y con inicio futuro: la próxima renovación es la primera del calendario
+    -- posterior al inicio (n = 1, etapa 5: debe ser posterior a la fecha de inicio).
     ('a1111111-1111-4111-8111-111111111111'::uuid, null, 'Periódico digital',
       'Suscripción anual al diario.', null, 49.00, 'yearly', 'active',
-      '2026-12-20'::date, '2026-12-20'::date, null::timestamptz),
+      '2026-12-20'::date, '2027-12-20'::date, null::timestamptz),
     -- Bruno -----------------------------------------------------------------
     ('b2222222-2222-4222-8222-222222222222'::uuid, 'Entretenimiento', 'Netflix',
       null, 'https://www.netflix.com', 19.99, 'monthly', 'active',

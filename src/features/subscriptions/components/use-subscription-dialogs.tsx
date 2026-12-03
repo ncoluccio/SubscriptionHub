@@ -1,0 +1,116 @@
+"use client";
+
+import { useState, type ReactNode, type RefObject } from "react";
+
+import type { SubscriptionStatus } from "@/lib/domain/billing";
+
+import type { SubscriptionMutationData } from "../actions";
+import type { CategoryOption, SubscriptionItem } from "../types";
+
+import { DeleteSubscriptionDialog } from "./delete-subscription-dialog";
+import { StatusChangeDialog, type StatusChangeTarget } from "./status-change-dialog";
+import { SubscriptionFormDialog } from "./subscription-form-dialog";
+
+interface UseSubscriptionDialogsOptions {
+  categories: readonly CategoryOption[];
+  /** Mensaje de éxito de la última operación (se anuncia en una región `aria-live`). */
+  onMessage: (message: string) => void;
+  /** Se llama al abrir cualquier diálogo (p. ej. para ocultar el mensaje anterior). */
+  onOpen?: () => void;
+  /** Desde el detalle: tras eliminar, el servidor redirige al listado. */
+  returnToListOnDelete?: boolean;
+  /** Elemento que recibe el foco tras eliminar (la tarjeta desaparece). */
+  afterDeleteFocus?: RefObject<HTMLElement | null>;
+}
+
+export interface SubscriptionDialogs {
+  openCreate: () => void;
+  openEdit: (subscription: SubscriptionItem) => void;
+  openStatus: (subscription: SubscriptionItem, next: SubscriptionStatus) => void;
+  openDelete: (subscription: SubscriptionItem) => void;
+  /** Diálogos (formulario, cambio de estado, eliminación) que hay que renderizar. */
+  dialogs: ReactNode;
+}
+
+/**
+ * Estado y diálogos compartidos por el listado y el detalle: crear/editar (formulario),
+ * pausar/cancelar/reactivar y eliminar. Tras cada operación, la Server Action revalida la
+ * ruta y el servidor envía la página actualizada en la misma respuesta.
+ */
+export function useSubscriptionDialogs({
+  categories,
+  onMessage,
+  onOpen,
+  returnToListOnDelete = false,
+  afterDeleteFocus,
+}: UseSubscriptionDialogsOptions): SubscriptionDialogs {
+  const [formOpen, setFormOpen] = useState(false);
+  // Suscripción que se edita (undefined = crear). Se conserva al cerrar para la animación.
+  const [editing, setEditing] = useState<SubscriptionItem | undefined>(undefined);
+  const [statusTarget, setStatusTarget] = useState<StatusChangeTarget | null>(null);
+  const [deleting, setDeleting] = useState<SubscriptionItem | null>(null);
+  const [focusAfterDelete, setFocusAfterDelete] = useState(false);
+
+  function onSuccess(result: SubscriptionMutationData) {
+    onMessage(result.message);
+    setFormOpen(false);
+    setStatusTarget(null);
+  }
+
+  return {
+    openCreate() {
+      onOpen?.();
+      setFocusAfterDelete(false);
+      setEditing(undefined);
+      setFormOpen(true);
+    },
+    openEdit(subscription) {
+      onOpen?.();
+      setFocusAfterDelete(false);
+      setEditing(subscription);
+      setFormOpen(true);
+    },
+    openStatus(subscription, next) {
+      onOpen?.();
+      setFocusAfterDelete(false);
+      setStatusTarget({ subscription, next });
+    },
+    openDelete(subscription) {
+      onOpen?.();
+      setFocusAfterDelete(false);
+      setDeleting(subscription);
+    },
+    dialogs: (
+      <>
+        <SubscriptionFormDialog
+          open={formOpen}
+          onOpenChange={setFormOpen}
+          subscription={editing}
+          categories={categories}
+          onSuccess={onSuccess}
+        />
+        <StatusChangeDialog
+          target={statusTarget}
+          onOpenChange={(open) => {
+            if (!open) setStatusTarget(null);
+          }}
+          onSuccess={onSuccess}
+        />
+        <DeleteSubscriptionDialog
+          subscription={deleting}
+          returnToList={returnToListOnDelete}
+          onOpenChange={(open) => {
+            if (!open) setDeleting(null);
+          }}
+          onSuccess={(result, outcome) => {
+            onMessage(result.message);
+            // Eliminada: la tarjeta desaparece y el foco va al elemento indicado.
+            setFocusAfterDelete(outcome === "deleted");
+            setDeleting(null);
+          }}
+          finalFocus={focusAfterDelete ? afterDeleteFocus : undefined}
+        />
+      </>
+    ),
+  };
+}

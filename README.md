@@ -126,6 +126,19 @@ Probar las categorías a mano (con `.env.local` apuntando al Supabase local y `n
 5. Menú "Acciones de Otros" → "Eliminar" → "Cancelar" la conserva; "Eliminar" la borra. En "Música" (con suscripciones) el diálogo explica que no se puede eliminar hasta reasignarlas y no ofrece el botón.
 6. Una cuenta nueva registrada en `/register` recibe también sus 10 categorías.
 
+### Suscripciones (etapa 5)
+
+`/subscriptions` lista las suscripciones del usuario con categoría, importe, periodicidad, equivalente mensual, estado y próxima renovación con indicador (Vencida, Hoy, Próxima en 7 días, Futura; "—" en pausadas y canceladas), y encima los "Totales generales" (total, activas y gasto mensual y anual equivalente de las activas). Búsqueda por nombre, filtros por categoría, estado y periodicidad y 8 órdenes, todo reflejado en la URL. Crear, editar, pausar, cancelar, reactivar y eliminar se hacen en diálogos con Server Actions validadas con Zod; `/subscriptions/[id]` muestra el detalle con las mismas acciones. La próxima renovación se propone a partir de la fecha de inicio y la periodicidad, y nunca se avanza sola. Detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §11.
+
+Probar las suscripciones a mano (con `.env.local` apuntando al Supabase local y `npx supabase db reset` reciente):
+
+1. Iniciar sesión con `ana@example.test` / `subscriptionhub-demo` y abrir "Suscripciones": 8 suscripciones (6 activas), gasto anual equivalente 795,76 € y mensual 66,31 €. "ChatGPT Plus" (pausada) y "HBO Max" (cancelada) muestran "—" y van al final.
+2. Buscar "netflix", elegir "Estado: Activa" u "Ordenar por: Nombre (A-Z)": la URL cambia (`?q=netflix&…`) y al recargar se conserva; "Limpiar filtros" lo deshace.
+3. "Nueva suscripción": enviar vacío muestra los errores; importe `12,999` → error de formato; elegir "Sin categoría" o una categoría; al cambiar la fecha de inicio o la periodicidad se recalcula la próxima renovación y se avisa. Una fecha fuera del calendario muestra la fecha válida más cercana.
+4. Menú "Acciones de HBO Max" (cancelada, con la renovación del 20/10/2026 ya vencida) → "Reactivar": el diálogo permite conservar esa fecha o actualizarla a la propuesta.
+5. Menú "Acciones de Netflix" → "Eliminar": tiene pagos, así que no se puede eliminar y se ofrece "Cancelar la suscripción". Una suscripción nueva sin pagos sí se elimina.
+6. "Ver detalle" abre `/subscriptions/<id>`; un id inventado muestra "Suscripción no encontrada".
+
 ## Scripts
 
 | Script | Qué hace |
@@ -136,7 +149,7 @@ Probar las categorías a mano (con `.env.local` apuntando al Supabase local y `n
 | `npm run typecheck` | Genera los tipos de rutas de Next.js y ejecuta `tsc --noEmit` |
 | `npm run format` / `npm run format:check` | Prettier: formatea / comprueba el formato |
 | `npm run test` | Tests unitarios (Vitest, `tests/unit/`); sin red ni credenciales |
-| `npm run test:coverage` | Unitarios con cobertura; umbral 90 % de líneas en `src/lib/domain/` y en los módulos puros de autenticación (`src/features/auth/{schemas,routes,errors}.ts`, `src/lib/site-url.ts`) |
+| `npm run test:coverage` | Unitarios con cobertura; umbral 90 % de líneas en `src/lib/domain/` y en los módulos puros de autenticación (`src/features/auth/{schemas,routes,errors}.ts`, `src/lib/site-url.ts`), de categorías (`src/features/categories/{schemas,errors,filters,colors,defaults}.ts`) y de suscripciones (`src/features/subscriptions/{schemas,errors,filters,status,labels}.ts`) |
 | `npm run test:integration` | Tests de integración (integridad y RLS) contra el Supabase **local** de pruebas; requiere `.env.test.local` |
 | `npm run test:db` | Tests de esquema con pgTAP (`supabase test db`) contra el Supabase local |
 | `npm run db:types` | Regenera `src/types/database.ts` desde el esquema del Supabase local |
