@@ -11,7 +11,10 @@ export function CategoriesSkeleton() {
       </div>
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-hidden="true">
         {Array.from({ length: 6 }, (_, index) => (
-          <li key={index} className="flex items-center gap-3 rounded-xl p-3 ring-1 ring-foreground/10">
+          <li
+            key={index}
+            className="flex items-center gap-3 rounded-xl bg-card p-3 text-card-foreground shadow-card ring-1 ring-foreground/10"
+          >
             <div className="size-8 animate-pulse rounded-full bg-muted" />
             <div className="flex flex-1 flex-col gap-1.5">
               <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />

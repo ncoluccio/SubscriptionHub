@@ -4,7 +4,7 @@ import { Plus, Receipt, SearchX } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { EmptyState } from "@/components/shared/empty-state";
-import { FormAlert } from "@/components/shared/form-alert";
+import { notifySuccess } from "@/components/shared/action-feedback";
 import { Button } from "@/components/ui/button";
 import type { IsoDate } from "@/lib/domain/dates";
 import { formatEUR } from "@/lib/domain/money";
@@ -52,7 +52,6 @@ export function PaymentsView({
   today,
 }: PaymentsViewProps) {
   const [filters, setFilters] = useState(initialFilters);
-  const [message, setMessage] = useState<string | null>(null);
   const [registerOpen, setRegisterOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -75,20 +74,10 @@ export function PaymentsView({
             ? "No tienes suscripciones activas: solo se pueden registrar pagos de suscripciones activas."
             : "Registra el pago de la próxima renovación de una suscripción activa."}
         </p>
-        <Button
-          onClick={() => {
-            setMessage(null);
-            setRegisterOpen(true);
-          }}
-          className="self-start sm:self-auto"
-        >
+        <Button onClick={() => setRegisterOpen(true)} className="self-start sm:self-auto">
           <Plus aria-hidden="true" />
           Registrar pago
         </Button>
-      </div>
-
-      <div aria-live="polite" aria-atomic="true">
-        {message ? <FormAlert variant="success" message={message} /> : null}
       </div>
 
       <PaymentsSummary summary={summary} />
@@ -142,7 +131,7 @@ export function PaymentsView({
         subscriptions={activeSubscriptions}
         today={today}
         onSuccess={(result) => {
-          setMessage(result.message);
+          notifySuccess(result.message);
           setRegisterOpen(false);
         }}
       />

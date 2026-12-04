@@ -6,8 +6,8 @@ import type { RenewalIndicator, SubscriptionStatus } from "@/lib/domain/billing"
 import { RENEWAL_INDICATOR_LABELS, STATUS_LABELS } from "../labels";
 
 const STATUS_STYLES: Record<SubscriptionStatus, string> = {
-  active: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100",
-  paused: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100",
+  active: "bg-success/15 text-success-foreground",
+  paused: "bg-warning/15 text-warning-foreground",
   cancelled: "bg-muted text-muted-foreground",
 };
 
@@ -25,10 +25,10 @@ export function StatusBadge({ status }: { status: SubscriptionStatus }) {
 }
 
 const INDICATOR_STYLES: Record<RenewalIndicator, string> = {
-  overdue: "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-100",
-  today: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100",
-  soon: "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100",
-  upcoming: "border-border text-foreground",
+  overdue: "border-transparent bg-destructive/15 text-destructive-foreground",
+  today: "border-transparent bg-warning/15 text-warning-foreground",
+  soon: "border-transparent bg-info/15 text-info-foreground",
+  upcoming: "border-border text-muted-foreground",
 };
 
 const INDICATOR_ICONS = {

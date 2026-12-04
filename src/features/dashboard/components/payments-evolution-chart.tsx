@@ -43,7 +43,7 @@ export function PaymentsEvolutionChart({ data }: { data: EvolutionView }) {
   const months = data.periods[period];
   const chartData = months.map((month) => ({
     ...month,
-    fill: month.current ? "var(--primary)" : "var(--chart-2)",
+    fill: month.current ? "var(--chart-highlight)" : "var(--chart-muted)",
   }));
   const current = months.find((month) => month.current);
 

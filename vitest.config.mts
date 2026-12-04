@@ -44,6 +44,10 @@ export default defineConfig({
         // están en `src/lib/domain/dashboard.ts`.
         "src/features/dashboard/labels.ts",
         "src/features/dashboard/model.ts",
+        // Etapa 8: notificaciones (normalización, mensaje genérico, ids sin duplicados) y llamadas a
+        // Server Actions sin respuesta.
+        "src/lib/feedback.ts",
+        "src/lib/call-action.ts",
         "src/lib/site-url.ts",
         "src/lib/supabase/cookie-options.ts",
       ],

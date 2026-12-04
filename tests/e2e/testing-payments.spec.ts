@@ -90,11 +90,14 @@ test.describe("Testing etapa 6: registro de pagos", () => {
     await pending.click({ force: true });
     await page.keyboard.press("Escape");
     await expect(dialog).toBeVisible();
+    // Mientras el servidor no responde, no hay confirmación de éxito (etapa 8: solo toast).
+    const success = page.getByRole("region", { name: /Notificaciones/ }).getByText("Pago de «Lenta» registrado.");
+    await expect(success).toHaveCount(0);
 
     await expect(dialog).toBeHidden();
-    await expect(
-      page.getByRole("main").getByRole("status").filter({ hasText: "Pago de «Lenta» registrado." }),
-    ).toBeVisible();
+    // Un único toast de éxito, tras la respuesta real del servidor lento.
+    await expect(success).toBeVisible();
+    await expect(success).toHaveCount(1);
     const { data } = await client.from("payments").select("id").eq("subscription_id", subscription.id);
     expect(data).toHaveLength(1);
   });

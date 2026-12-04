@@ -39,11 +39,12 @@ export function MainNav({ onNavigate }: { onNavigate?: () => void }) {
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
-                active && "bg-muted text-foreground",
+                "relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring",
+                active &&
+                  "bg-sidebar-accent text-sidebar-accent-foreground before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-full before:bg-primary hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
               )}
             >
-              <Icon aria-hidden="true" className="size-4 shrink-0" />
+              <Icon aria-hidden="true" className={cn("size-4 shrink-0", active && "text-primary")} />
               {label}
             </Link>
           </li>
@@ -51,4 +52,15 @@ export function MainNav({ onNavigate }: { onNavigate?: () => void }) {
       })}
     </ul>
   );
+}
+
+/**
+ * Nombre de la sección actual para la cabecera (no es un encabezado: el `h1` está en cada
+ * página). Las rutas de detalle muestran su sección (p. ej. `/subscriptions/…`).
+ */
+export function CurrentSection({ className }: { className?: string }) {
+  const pathname = usePathname();
+  const current = NAV_ITEMS.find(({ href }) => isActive(pathname, href));
+  if (!current) return null;
+  return <span className={cn("truncate text-sm font-semibold", className)}>{current.label}</span>;
 }

@@ -10,7 +10,7 @@ import type { CategoryChartView, CategorySliceView } from "../model";
 import type { ChartTooltipProps } from "./chart-tooltip";
 import { DashboardSection } from "./dashboard-section";
 
-const CHART_SIZE = 200;
+const CHART_SIZE = 180;
 
 function isSlice(value: unknown): value is CategorySliceView {
   return typeof value === "object" && value !== null && "key" in value && "monthly" in value && "percent" in value;
@@ -56,67 +56,73 @@ export function CategoryChart({ data }: { data: CategoryChartView }) {
           </p>
         </div>
       ) : (
-        <div className="flex flex-col items-center gap-4 md:flex-row md:items-start">
-          <div aria-hidden="true" className="shrink-0" style={{ width: CHART_SIZE, height: CHART_SIZE }}>
-            <PieChart width={CHART_SIZE} height={CHART_SIZE} accessibilityLayer={false}>
-              <Pie
-                data={chartData}
-                dataKey="value"
-                nameKey="name"
-                innerRadius="55%"
-                outerRadius="95%"
-                paddingAngle={data.slices.length > 1 ? 1 : 0}
-                stroke="var(--card)"
-                isAnimationActive={false}
-              />
-              <Tooltip content={SliceTooltip} />
-            </PieChart>
-          </div>
-          <div className="w-full min-w-0 overflow-x-auto">
-            <table className="w-full text-sm">
-              <caption className="sr-only">Gasto mensual estimado por categoría</caption>
-              <thead>
-                <tr className="text-left text-xs text-muted-foreground">
-                  <th scope="col" className="py-1 pr-2 font-medium">
-                    Categoría
-                  </th>
-                  <th scope="col" className="py-1 pr-2 text-right font-medium">
-                    Mensual
-                  </th>
-                  <th scope="col" className="py-1 pr-2 text-right font-medium">
-                    Anual
-                  </th>
-                  <th scope="col" className="py-1 text-right font-medium">
-                    %
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.slices.map((slice) => (
-                  <tr key={slice.key} className="border-t border-border/60">
-                    <th scope="row" className="py-1.5 pr-2 text-left font-normal">
-                      <span className="inline-flex min-w-0 items-center gap-1.5">
-                        <ColorSwatch color={slice.color} className="size-3" />
-                        <span className="break-words">{slice.name}</span>
-                      </span>
+        // Consulta de contenedor: la dona va al lado de la tabla solo si la tarjeta es ancha
+        // (≥ 36 rem); en dos columnas (xl) o en móvil se apila y la tabla nunca se recorta.
+        <div className="@container">
+          <div className="flex flex-col items-center gap-4 @xl:flex-row @xl:items-start">
+            <div aria-hidden="true" className="shrink-0" style={{ width: CHART_SIZE, height: CHART_SIZE }}>
+              <PieChart width={CHART_SIZE} height={CHART_SIZE} accessibilityLayer={false}>
+                <Pie
+                  data={chartData}
+                  dataKey="value"
+                  nameKey="name"
+                  innerRadius="55%"
+                  outerRadius="95%"
+                  paddingAngle={data.slices.length > 1 ? 1 : 0}
+                  stroke="var(--card)"
+                  isAnimationActive={false}
+                  // Gráfico decorativo (`aria-hidden`): sin foco de teclado; la tabla tiene los datos.
+                  rootTabIndex={-1}
+                />
+                <Tooltip content={SliceTooltip} />
+              </PieChart>
+            </div>
+            <div className="w-full min-w-0 overflow-x-auto">
+              <table className="w-full text-sm">
+                <caption className="sr-only">Gasto mensual estimado por categoría</caption>
+                <thead>
+                  <tr className="text-left text-xs text-muted-foreground">
+                    <th scope="col" className="py-1 pr-2 font-medium">
+                      Categoría
                     </th>
-                    <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular-nums">{slice.monthly}</td>
-                    <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular-nums">{slice.annual}</td>
-                    <td className="py-1.5 text-right whitespace-nowrap tabular-nums">{slice.percent}</td>
+                    <th scope="col" className="py-1 pr-2 text-right font-medium">
+                      Mensual
+                    </th>
+                    <th scope="col" className="py-1 pr-2 text-right font-medium">
+                      Anual
+                    </th>
+                    <th scope="col" className="py-1 text-right font-medium">
+                      %
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t font-medium">
-                  <th scope="row" className="py-1.5 pr-2 text-left">
-                    Total
-                  </th>
-                  <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular-nums">{data.totalMonthly}</td>
-                  <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular-nums">{data.totalAnnual}</td>
-                  <td className="py-1.5 text-right whitespace-nowrap tabular-nums">{data.totalPercent}</td>
-                </tr>
-              </tfoot>
-            </table>
+                </thead>
+                <tbody>
+                  {data.slices.map((slice) => (
+                    <tr key={slice.key} className="border-t border-border/60">
+                      <th scope="row" className="py-1.5 pr-2 text-left font-normal">
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                          <ColorSwatch color={slice.color} className="size-3" />
+                          <span className="break-words">{slice.name}</span>
+                        </span>
+                      </th>
+                      <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular-nums">{slice.monthly}</td>
+                      <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular-nums">{slice.annual}</td>
+                      <td className="py-1.5 text-right whitespace-nowrap tabular-nums">{slice.percent}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t font-medium">
+                    <th scope="row" className="py-1.5 pr-2 text-left">
+                      Total
+                    </th>
+                    <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular-nums">{data.totalMonthly}</td>
+                    <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular-nums">{data.totalAnnual}</td>
+                    <td className="py-1.5 text-right whitespace-nowrap tabular-nums">{data.totalPercent}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           </div>
         </div>
       )}

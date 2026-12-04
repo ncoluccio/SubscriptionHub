@@ -6,6 +6,8 @@ import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PaymentCategoryLabel } from "@/features/payments/components/payment-list";
 import { PAYMENTS_PATH } from "@/features/payments/filters";
+import { UNCATEGORIZED_COLOR } from "@/features/categories/colors";
+import { SubscriptionAvatar } from "@/features/subscriptions/components/subscription-avatar";
 
 import type { LatestPaymentView } from "../model";
 
@@ -52,34 +54,41 @@ export function LatestPayments({ payments, onRegisterPayment }: LatestPaymentsPr
             <li
               key={payment.id}
               aria-label={`${payment.subscriptionName}: ${payment.amount} el ${payment.date}`}
-              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5"
+              className="flex items-center gap-3 py-2.5"
             >
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <Link
-                  href={payment.subscriptionHref}
-                  className="truncate font-medium underline-offset-4 hover:underline focus-visible:underline"
-                  title={payment.subscriptionName}
-                >
-                  {payment.subscriptionName}
-                </Link>
-                <span className="text-xs text-muted-foreground">
-                  <PaymentCategoryLabel category={payment.category} />
-                </span>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="flex flex-col items-end gap-0.5 text-right">
-                  <span className="font-semibold tabular-nums">{payment.amount}</span>
-                  <time dateTime={payment.dateIso} className="text-xs text-muted-foreground">
-                    {payment.date}
-                  </time>
+              <SubscriptionAvatar
+                name={payment.subscriptionName}
+                color={payment.category?.color ?? UNCATEGORIZED_COLOR}
+                className="size-9"
+              />
+              <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <Link
+                    href={payment.subscriptionHref}
+                    className="truncate font-medium underline-offset-4 hover:underline focus-visible:underline"
+                    title={payment.subscriptionName}
+                  >
+                    {payment.subscriptionName}
+                  </Link>
+                  <span className="text-xs text-muted-foreground">
+                    <PaymentCategoryLabel category={payment.category} />
+                  </span>
                 </div>
-                <Link
-                  href={payment.href}
-                  aria-label={payment.detailLabel}
-                  className={buttonVariants({ variant: "ghost", size: "icon", className: "size-9" })}
-                >
-                  <Eye aria-hidden="true" />
-                </Link>
+                <div className="flex items-center gap-3">
+                  <div className="flex flex-col items-end gap-0.5 text-right">
+                    <span className="font-semibold tabular-nums">{payment.amount}</span>
+                    <time dateTime={payment.dateIso} className="text-xs text-muted-foreground">
+                      {payment.date}
+                    </time>
+                  </div>
+                  <Link
+                    href={payment.href}
+                    aria-label={payment.detailLabel}
+                    className={buttonVariants({ variant: "ghost", size: "icon", className: "size-9" })}
+                  >
+                    <Eye aria-hidden="true" />
+                  </Link>
+                </div>
               </div>
             </li>
           ))}

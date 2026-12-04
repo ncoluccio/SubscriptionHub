@@ -3,9 +3,9 @@ import type { StatusShareView } from "../model";
 import { DashboardSection } from "./dashboard-section";
 
 const BAR_STYLES: Readonly<Record<StatusShareView["status"], string>> = {
-  active: "bg-primary",
-  paused: "bg-chart-2",
-  cancelled: "bg-chart-4",
+  active: "bg-success",
+  paused: "bg-warning",
+  cancelled: "bg-muted-foreground",
 };
 
 interface StatusDistributionProps {

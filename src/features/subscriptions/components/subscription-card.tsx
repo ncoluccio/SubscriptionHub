@@ -10,6 +10,7 @@ import { subscriptionPath } from "../filters";
 import { BILLING_CYCLE_LABELS, BILLING_CYCLE_UNITS, NO_RENEWAL_TEXT, UNCATEGORIZED_LABEL } from "../labels";
 import type { SubscriptionItem } from "../types";
 
+import { SubscriptionAvatar } from "./subscription-avatar";
 import { RenewalBadge, StatusBadge } from "./subscription-badges";
 import { SubscriptionActionsMenu } from "./subscription-actions-menu";
 import type { SubscriptionDialogs } from "./use-subscription-dialogs";
@@ -68,9 +69,10 @@ export function SubscriptionCard({ subscription, today, dialogs }: SubscriptionC
   return (
     <li
       aria-labelledby={headingId}
-      className="flex min-w-0 flex-col gap-3 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10"
+      className="flex min-w-0 flex-col gap-3 rounded-xl bg-card p-4 text-card-foreground shadow-card ring-1 ring-foreground/10"
     >
-      <div className="flex items-start gap-2">
+      <div className="flex items-start gap-3">
+        <SubscriptionAvatar name={subscription.name} color={subscription.category?.color ?? UNCATEGORIZED_COLOR} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h3 id={headingId} className="truncate font-medium" title={subscription.name}>
             <Link href={subscriptionPath(subscription.id)} className="hover:underline focus-visible:underline">

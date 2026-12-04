@@ -71,7 +71,7 @@ export function ColorPicker({ value, onChange, error, disabled }: ColorPickerPro
               />
               <span
                 aria-hidden="true"
-                className="flex size-8 items-center justify-center rounded-full ring-1 ring-foreground/15 ring-offset-2 ring-offset-background peer-checked:ring-2 peer-checked:ring-foreground peer-focus-visible:outline-3 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-ring/60"
+                className="flex size-8 items-center justify-center rounded-full ring-1 ring-foreground/15 ring-offset-2 ring-offset-background peer-checked:ring-2 peer-checked:ring-foreground peer-focus-visible:outline-3 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-ring"
                 style={{ backgroundColor: option.value }}
               >
                 {checked ? <Check className="size-4 text-white drop-shadow" /> : null}
@@ -91,7 +91,7 @@ export function ColorPicker({ value, onChange, error, disabled }: ColorPickerPro
           />
           <span
             aria-hidden="true"
-            className="flex size-8 items-center justify-center rounded-full border border-dashed border-foreground/40 ring-offset-2 ring-offset-background peer-checked:ring-2 peer-checked:ring-foreground peer-focus-visible:outline-3 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-ring/60"
+            className="flex size-8 items-center justify-center rounded-full border border-dashed border-foreground/40 ring-offset-2 ring-offset-background peer-checked:ring-2 peer-checked:ring-foreground peer-focus-visible:outline-3 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-ring"
           >
             <Palette className="size-4 text-muted-foreground" />
           </span>

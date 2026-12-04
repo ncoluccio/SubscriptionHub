@@ -51,6 +51,7 @@ Los subagentes no crean ramas ni hacen commits ni merges: lo gestiona el Orchest
 
 - [Requisitos](docs/REQUIREMENTS.md)
 - [Arquitectura y modelo de datos](docs/ARCHITECTURE.md)
+- [Sistema de diseño](docs/DESIGN_SYSTEM.md) y [auditoría de UX](docs/UX_AUDIT.md) (etapa 8)
 - [Directrices de pruebas](docs/TESTING_GUIDELINES.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Flujo de agentes](docs/AGENT_WORKFLOW.md)
@@ -164,6 +165,12 @@ Probar el dashboard a mano (con `.env.local` apuntando al Supabase local y `npx 
 4. Crear, editar, pausar o cancelar una suscripción, o registrar un pago, y volver al dashboard: los indicadores se actualizan. Si una suscripción activa tiene la renovación en el pasado, aparece en «Renovaciones vencidas» con «Registrar pago».
 5. Una cuenta nueva muestra el estado vacío «Todavía no tienes suscripciones» con indicadores a cero. Los datos de `bruno@example.test` nunca aparecen en el dashboard de Ana.
 
+### Experiencia de usuario (etapa 8)
+
+Identidad índigo con contraste AA en claro y oscuro, selector de tema (Claro / Oscuro / Sistema) en la cabecera y en las pantallas de acceso, notificaciones (toasts) tras cada operación, iconos de suscripción por iniciales, páginas 404 y de error propias y navegación móvil con panel lateral. Detalle en [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md); auditoría y capturas antes/después en [docs/UX_AUDIT.md](docs/UX_AUDIT.md) y `docs/screenshots/`.
+
+Probarlo a mano: cambiar el tema con el botón del sol/luna y recargar (se conserva); crear una categoría (toast «Categoría «…» creada.»); abrir una ruta inexistente (404 con «Ir al inicio»); reducir la ventana a 320 px (sin desplazamiento horizontal, menú con el botón de la cabecera).
+
 ## Scripts
 
 | Script | Qué hace |
@@ -179,6 +186,7 @@ Probar el dashboard a mano (con `.env.local` apuntando al Supabase local y `npx 
 | `npm run test:db` | Tests de esquema con pgTAP (`supabase test db`) contra el Supabase local |
 | `npm run db:types` | Regenera `src/types/database.ts` desde el esquema del Supabase local |
 | `npm run test:e2e` | E2E con Playwright (Chromium) contra el Supabase **local** (con Mailpit); compila y arranca la app; requiere `.env.test.local` |
+| `npm run screenshots -- <before|after> [url]` | Capturas de referencia (no es una suite) contra un servidor local con el seed; ver [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) §11 |
 | `npm run test:dev` | Comprobación del modo dev: recorre las rutas con y sin sesión contra `next dev` (puerto 3100) y falla si Next.js registra errores o insights (p. ej. «Instant») en el log del servidor o en la consola del navegador; mismos requisitos que `test:e2e`. Puede ejecutarse con `npm run dev` en marcha |
 
 La primera vez, instala el navegador de Playwright: `npx playwright install chromium`.

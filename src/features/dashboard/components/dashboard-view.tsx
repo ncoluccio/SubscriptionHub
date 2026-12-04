@@ -4,7 +4,7 @@ import { CreditCard, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { EmptyState } from "@/components/shared/empty-state";
-import { FormAlert } from "@/components/shared/form-alert";
+import { notifySuccess } from "@/components/shared/action-feedback";
 import { Button } from "@/components/ui/button";
 import { RegisterPaymentDialog } from "@/features/payments/components/register-payment-dialog";
 import { SubscriptionFormDialog } from "@/features/subscriptions/components/subscription-form-dialog";
@@ -38,19 +38,16 @@ interface DashboardViewProps {
  * servidor envía la página actualizada en la misma respuesta.
  */
 export function DashboardView({ model, greeting, todayLabel, today }: DashboardViewProps) {
-  const [message, setMessage] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
   // Suscripción fija (vencida) o `undefined` para el selector de activas.
   const [paymentSubscriptionId, setPaymentSubscriptionId] = useState<string | undefined>(undefined);
 
   function openCreate() {
-    setMessage(null);
     setCreateOpen(true);
   }
 
   function openPayment(subscriptionId?: string) {
-    setMessage(null);
     setPaymentSubscriptionId(subscriptionId);
     setPaymentOpen(true);
   }
@@ -68,10 +65,6 @@ export function DashboardView({ model, greeting, todayLabel, today }: DashboardV
           </Button>
         }
       />
-
-      <div aria-live="polite" aria-atomic="true">
-        {message ? <FormAlert variant="success" message={message} /> : null}
-      </div>
 
       {model.isEmpty ? (
         <EmptyState
@@ -115,7 +108,7 @@ export function DashboardView({ model, greeting, todayLabel, today }: DashboardV
         onOpenChange={setCreateOpen}
         categories={model.categoryOptions}
         onSuccess={(result) => {
-          setMessage(result.message);
+          notifySuccess(result.message);
           setCreateOpen(false);
         }}
       />
@@ -126,7 +119,7 @@ export function DashboardView({ model, greeting, todayLabel, today }: DashboardV
         subscriptionId={paymentSubscriptionId}
         today={today}
         onSuccess={(result) => {
-          setMessage(result.message);
+          notifySuccess(result.message);
           setPaymentOpen(false);
         }}
       />

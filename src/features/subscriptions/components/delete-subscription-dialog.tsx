@@ -5,6 +5,7 @@ import { useState, useTransition, type RefObject } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { callAction } from "@/lib/call-action";
 
 import { changeSubscriptionStatus, deleteSubscription, type SubscriptionMutationData } from "../actions";
 import type { SubscriptionItem } from "../types";
@@ -58,7 +59,8 @@ export function DeleteSubscriptionDialog({
     if (!shown || isPending) return;
     setError(null);
     startTransition(async () => {
-      const response = await deleteSubscription({ id: shown.id, returnToList });
+      // Desde el detalle, la acción redirige al listado: `callAction` vuelve a lanzar el redirect.
+      const response = await callAction(() => deleteSubscription({ id: shown.id, returnToList }));
       // Con `returnToList`, el servidor redirige al listado y no hay respuesta que tratar.
       if (!response) return;
       if (response.ok) {
@@ -74,7 +76,9 @@ export function DeleteSubscriptionDialog({
     if (!shown || isPending) return;
     setError(null);
     startTransition(async () => {
-      const response = await changeSubscriptionStatus({ id: shown.id, status: "cancelled", nextBillingDate: "" });
+      const response = await callAction(() =>
+        changeSubscriptionStatus({ id: shown.id, status: "cancelled", nextBillingDate: "" }),
+      );
       if (response.ok) onSuccess(response.data, "cancelled");
       else setError(response.error);
     });

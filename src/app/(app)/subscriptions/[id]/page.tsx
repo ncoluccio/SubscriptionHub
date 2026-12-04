@@ -77,7 +77,10 @@ export default async function SubscriptionDetailPage({ params }: PageProps<"/sub
 
       <SubscriptionDetailActions subscription={subscription} categories={categories} today={today} />
 
-      <section aria-labelledby="subscription-data-heading" className="rounded-xl p-4 ring-1 ring-foreground/10">
+      <section
+        aria-labelledby="subscription-data-heading"
+        className="rounded-xl bg-card p-4 text-card-foreground shadow-card ring-1 ring-foreground/10"
+      >
         <h2 id="subscription-data-heading" className="mb-3 font-medium">
           Datos de la suscripción
         </h2>
@@ -121,7 +124,7 @@ export default async function SubscriptionDetailPage({ params }: PageProps<"/sub
       <section
         id="historial"
         aria-labelledby="subscription-payments-heading"
-        className="flex scroll-mt-4 flex-col gap-4 rounded-xl p-4 ring-1 ring-foreground/10"
+        className="flex scroll-mt-4 flex-col gap-4 rounded-xl bg-card p-4 text-card-foreground shadow-card ring-1 ring-foreground/10"
       >
         <h2 id="subscription-payments-heading" className="font-medium">
           Historial de pagos
