@@ -47,10 +47,10 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 - RF-05.1 Gasto mensual estimado = gasto anual estimado / 12 (RN-03, RN-04).
 - RF-05.2 Gasto anual estimado = suma de los costes anuales de las suscripciones activas (RN-01, RN-02, RN-03).
 - RF-05.3 Número de suscripciones por estado.
-- RF-05.4 Próximas renovaciones: suscripciones activas cuya próxima renovación está entre hoy y hoy + 30 días, **ambos límites incluidos** (0 a 30 días; a 31 días queda fuera), ordenadas por fecha ascendente.
-- RF-05.5 Gráfico de gasto mensual por categoría (Recharts); cada barra = coste anual de la categoría / 12 (RN-03). Su suma puede diferir del gasto mensual total por redondeo; el total (RF-05.1) es la referencia.
-- RF-05.6 Total pagado registrado en el mes en curso.
-- RF-05.7 Estado vacío con llamada a la acción si no hay suscripciones.
+- RF-05.4 Próximas renovaciones: suscripciones activas cuya próxima renovación está entre hoy y hoy + 30 días, **ambos límites incluidos** (0 a 30 días; a 31 días queda fuera), ordenadas por fecha ascendente. _(Etapa 7: el dashboard muestra las 5 primeras y el total, con enlace a `/subscriptions?status=active&sort=renewal-asc`. Las activas con la renovación en el pasado se muestran aparte como «Renovaciones vencidas», con su importe por periodo (no una deuda acumulada) y «Registrar pago».)_
+- RF-05.5 Gráfico de gasto mensual por categoría (Recharts); cada barra = coste anual de la categoría / 12 (RN-03). Su suma puede diferir del gasto mensual total por redondeo; el total (RF-05.1) es la referencia. _(Etapa 7: gráfico de anillo en lugar de barras, con una tabla visible (categoría, mensual, anual, porcentaje y total) como leyenda y alternativa accesible; «Sin categoría» con su gris reservado; las categorías sin gasto no aparecen.)_
+- RF-05.6 Total pagado registrado en el mes en curso. _(Etapa 7: indicadores complementarios: pagado este año, importe y número de próximas renovaciones, vencidas, pausadas y canceladas; cada indicador se marca como «Estimado» (RN-04) o «Registrado» (pagos reales). Gráfico «Evolución de pagos registrados» por mes (6 o 12 meses, mes en curso resaltado, tabla accesible), últimos 5 pagos, distribución por estado, acciones rápidas y encabezado con saludo (parte local del email) y fecha de hoy en Europe/Madrid.)_
+- RF-05.7 Estado vacío con llamada a la acción si no hay suscripciones. _(Etapa 7: con indicadores a cero; esqueleto de carga y, si falla una lectura, error con «Reintentar» (nunca ceros).)_
 
 ### RF-06 Búsqueda y filtros
 - RF-06.1 Buscar suscripciones por nombre (sin distinguir mayúsculas ni acentos).

@@ -13,7 +13,7 @@ Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](A
 | 4 | Categorías | Completada |
 | 5 | Suscripciones | Completada |
 | 6 | Pagos | Completada |
-| 7 | Dashboard | Pendiente |
+| 7 | Dashboard | Completada |
 | 8 | Experiencia de usuario | Pendiente |
 | 9 | QA y seguridad | Pendiente |
 | 10 | Publicación | Pendiente |
@@ -149,12 +149,13 @@ Criterios de aceptación:
 **Rama**: `feature/07-dashboard` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
 
 Criterios de aceptación:
-- [ ] Gasto mensual y anual correctos según RN-01–RN-04 (verificado con datos conocidos en E2E; p. ej. tres suscripciones de 10,00 € trimestral → 120,00 €/año y 10,00 €/mes).
-- [ ] Cobertura de dominio ≥ 90 % según `npm run test:coverage`.
-- [ ] Contadores por estado y total pagado del mes.
-- [ ] Próximas renovaciones (de 0 a 30 días, ambos incluidos, con "hoy" en `Europe/Madrid`; solo activas; ordenadas).
-- [ ] Gráfico por categoría con colores de categoría y "Sin categoría".
-- [ ] Estado vacío con llamada a la acción.
+- [x] Gasto mensual y anual correctos según RN-01–RN-04 (verificado con datos conocidos en E2E; p. ej. tres suscripciones de 10,00 € trimestral → 120,00 €/año y 10,00 €/mes).
+- [x] Cobertura de dominio ≥ 90 % según `npm run test:coverage`.
+- [x] Contadores por estado y total pagado del mes.
+- [x] Próximas renovaciones (de 0 a 30 días, ambos incluidos, con "hoy" en `Europe/Madrid`; solo activas; ordenadas).
+- [x] Gráfico por categoría con colores de categoría y "Sin categoría".
+- [x] Estado vacío con llamada a la acción.
+- [x] Indicadores complementarios (pagado este año, vencidas, importe de próximas renovaciones a 30 días), evolución de pagos reales 6/12 meses, vencidas con «Registrar pago», distribución por estado, últimos 5 pagos y acciones rápidas; dashboard revalidado tras cada operación de suscripciones, pagos y categorías.
 
 ## Etapa 8 — Experiencia de usuario
 

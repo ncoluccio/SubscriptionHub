@@ -37,7 +37,7 @@ src/
     (auth)/forgot-password/page.tsx
     (auth)/reset-password/page.tsx
     (app)/layout.tsx                 # shell autenticado (verifica la sesión): navegación, cabecera, logout
-    (app)/dashboard/page.tsx
+    (app)/dashboard/page.tsx         # dashboard: indicadores, gráficos, renovaciones, últimos pagos (§13)
     (app)/subscriptions/page.tsx     # listado + totales + búsqueda/filtros; crear/editar en diálogos (§11)
     (app)/subscriptions/[id]/page.tsx       # detalle + historial de pagos de la suscripción (§12)
     (app)/subscriptions/[id]/not-found.tsx  # "Suscripción no encontrada"
@@ -57,10 +57,10 @@ src/
     categories/  actions.ts queries.ts schemas.ts errors.ts filters.ts colors.ts defaults.ts types.ts components/  (§10)
     subscriptions/ actions.ts queries.ts schemas.ts errors.ts filters.ts status.ts labels.ts types.ts components/  (§11)
     payments/    actions.ts queries.ts schemas.ts errors.ts filters.ts types.ts components/  (§12)
-    dashboard/   queries.ts components/ (charts, stats, upcoming)
+    dashboard/   queries.ts model.ts labels.ts types.ts components/  (§13)
   lib/
     supabase/    env.ts server.ts client.ts proxy.ts (updateSession)
-    domain/      billing.ts money.ts dates.ts payments.ts   # puro, sin I/O
+    domain/      billing.ts money.ts dates.ts payments.ts dashboard.ts   # puro, sin I/O
     validation.ts                    # validateInput + FieldErrors: validación Zod común de formularios (etapa 4)
     site-url.ts  utils.ts
   types/database.ts                  # tipos generados desde el esquema (npm run db:types; no editar a mano)
@@ -82,7 +82,7 @@ docs/
 .github/workflows/ci.yml
 ```
 
-Reglas de dependencia: `app → features → lib`. `lib/domain` no importa nada de React, Next ni Supabase. Un feature no importa de otro feature salvo sus `queries`/`schemas` públicos. Excepciones documentadas: `ColorSwatch`/`UNCATEGORIZED_COLOR` de categorías (§11.1) y, en la etapa 6, el diálogo `RegisterPaymentDialog` de pagos, que usan las acciones de suscripciones (§12.1).
+Reglas de dependencia: `app → features → lib`. `lib/domain` no importa nada de React, Next ni Supabase. Un feature no importa de otro feature salvo sus `queries`/`schemas` públicos. Excepciones documentadas: `ColorSwatch`/`UNCATEGORIZED_COLOR` de categorías (§11.1) y, en la etapa 6, el diálogo `RegisterPaymentDialog` de pagos, que usan las acciones de suscripciones (§12.1); en la etapa 7, el dashboard reutiliza diálogos, componentes y etiquetas de suscripciones, pagos y categorías (§13.12).
 
 ## 3. Modelo de datos
 
@@ -361,14 +361,15 @@ export async function createSubscription(input: unknown): Promise<ActionResult<S
 - `money.ts`: `parseEuroAmount` (texto del formulario → céntimos, sin coma flotante), `toCents`, `fromCents`, `formatEUR`, `formatAmountInput`.
 - `billing.ts`: `annualCostCents(amountCents, cycle)` (entero, RN-01), `monthlyFromAnnualCents(annualCents)` (divide entre 12 y redondea half-up; solo para mostrar, RN-04), `summarizeSpending`/`summarizeSubscriptions` (suma de costes anuales de las `active`, total y por categoría, RN-02, RN-03), `getAnchorDay`, `getRenewalDate(startDate, cycle, n)` (RN-05/RN-06 desde el ancla), `isOnBillingCalendar`, `proposeNextBillingDate(startDate, cycle, today)` (primera fecha del calendario ≥ hoy y > inicio), `nearestBillingDate` (sugerencia del error) y `getRenewalIndicator(status, date, today)` (`null` si no es `active`, RN-07). **La fecha almacenada no se avanza al mostrarla** (etapa 5, §11.4): sustituye al antiguo `getNextRenewalDate(..., today)` previsto para avanzarla.
 - Regla de agregación (RN-04): se suman siempre costes anuales en céntimos enteros y se divide entre 12 una sola vez, sobre el total, al mostrar. Nunca se suman equivalentes mensuales ya redondeados. El mensual por categoría se redondea por separado, así que la suma de las barras puede diferir del total mensual en hasta 1 céntimo por categoría; el total es la referencia (RN-03).
-- `dates.ts`: fechas como texto `YYYY-MM-DD` con aritmética en UTC (independiente de la zona del proceso): `todayInMadrid(now?)`, `addMonthsClamped`, `addDays`, `daysBetween`, `monthsBetween`, `compareIsoDates`, `formatDate` (`dd/mm/aaaa`).
+- `dates.ts`: fechas como texto `YYYY-MM-DD` con aritmética en UTC (independiente de la zona del proceso): `todayInMadrid(now?)`, `addMonthsClamped`, `addDays`, `daysBetween`, `monthsBetween`, `compareIsoDates`, `formatDate` (`dd/mm/aaaa`) y, desde la etapa 7, `formatLongDate` (fecha larga en español).
 - Etapa 6: `billing.ts` añade `nextBillingDateAfter(billingPeriod, cycle, anchorDay)` (renovación siguiente a la abonada; solo para **previsualizar**: la fecha la decide la BD con `private.add_billing_period`, con paridad comprobada, §12.10). `payments.ts`: `sumPaymentsCents`, `isDateInRange`, `paymentsInRange`, `sumPaymentsInRange` y `summarizePayments(payments, today)` (pagado este mes, este año, total y número de pagos; sumas en céntimos enteros).
+- Etapa 7: `dashboard.ts` con los cálculos del dashboard (indicadores, gasto por categoría, evolución mensual de pagos, próximas renovaciones y vencidas, distribución por estado, últimos pagos y porcentajes), que reutiliza `billing.ts` y `payments.ts` (§13).
 
 ## 6. Tema, idioma y UI
 
 - `next-themes` para claro/oscuro/sistema; variables CSS de shadcn/ui. Su `<script>` en línea (aplica el tema antes del primer pintado) solo es ejecutable en el HTML del servidor; en el cliente `ThemeProvider` (`src/components/layout/theme-provider.tsx`) lo declara como bloque de datos (`scriptProps={{ type: "text/plain" }}`), porque React nunca ejecuta un `<script>` creado en el cliente y lo avisa con «Encountered a script tag while rendering React component» cuando el árbol se pinta sin hidratar (en `next dev`, las páginas `notFound()`, §11.8; issue #23, next-themes #385 y #397).
 - `<html lang="es">`; textos en español directamente en los componentes (sin librería i18n: un solo idioma).
-- Recharts para el gráfico de gasto por categoría (barras o donut) con colores de la categoría.
+- Recharts (etapa 7) para el gráfico de anillo de gasto por categoría, con los colores de la categoría, y el de barras de la evolución de pagos; Client Components que reciben datos ya transformados, con tablas como alternativa accesible (§13.6, §13.7).
 
 ## 7. Entornos y variables
 
@@ -417,7 +418,7 @@ Ya no hay secretos de Supabase en GitHub: CI no depende de ningún proyecto remo
 - Job `integration` (**obligatorio**, sin `if`): `npm ci` (instala la CLI `supabase` fijada en `package.json`) → `npx supabase start -x studio,imgproxy,storage-api,realtime,edge-runtime,logflare,vector,supavisor` (Postgres, Auth, PostgREST, Kong, pg-meta y Mailpit, necesario desde la etapa 3 porque la confirmación de correo está activada; stdout descartado porque incluye las claves locales) → `npx supabase db reset` (migraciones y seed desde cero) → `npx supabase db lint --schema public --fail-on warning` → `npm run test:db` (pgTAP) → `npm run db:types` + `git diff --exit-code src/types/database.ts` (tipos al día) → genera `.env.test.local` desde `npx supabase status -o env` (URL, clave publicable y `MAILPIT_URL`; enmascara con `::add-mask::` todas las claves y secretos, no imprime nada y borra el archivo temporal) → `npm run test:integration` → `npx supabase stop --no-backup` (siempre). Si cualquier paso falla (Docker, CLI, migración, tests), el job y el workflow fallan.
 - Job `e2e` (**obligatorio** desde la etapa 3, sin `if`; Chromium): `npm ci` → Supabase local con Mailpit (mismos servicios que `integration`) → `npx supabase db reset` → genera `.env.test.local` igual que `integration` → `npx playwright install --with-deps chromium` → `npm run test:e2e` (compila y arranca la app con `NODE_ENV=test`; `E2E_BASE_URL` y `NEXT_PUBLIC_SITE_URL` = `http://localhost:3000`) → `npm run test:dev` (comprobación del modo dev, §7: `next dev` en el puerto 3100 contra el mismo Supabase local; con `if: ${{ !cancelled() && steps.playwright-install.outcome == 'success' }}`, así que se ejecuta aunque fallen los E2E —el job falla igualmente— siempre que el entorno se haya preparado; H11 issue #7) → publica `playwright-report/` y `playwright-report-dev/` como artefactos → `npx supabase stop --no-backup` (siempre). Producción nunca se toca.
 - El job `check-secrets` de la etapa 1 se ha **eliminado**: existía para decidir si había secretos de un proyecto remoto de pruebas y exigir `SUPABASE_PRODUCTION_PROJECT_REF`; con Supabase local en el runner no hay secretos que comprobar y la integración ya no puede omitirse.
-- Scripts (`package.json`): `dev`, `build`, `start`, `lint`, `typecheck` (`next typegen && tsc --noEmit`), `format` / `format:check` (Prettier), `test` = Vitest solo sobre `tests/unit/` (no necesita red ni credenciales); `test:coverage` = lo mismo con `@vitest/coverage-v8` y umbral del 90 % de líneas en `src/lib/domain/`, en los módulos puros de autenticación (`src/features/auth/schemas.ts`, `routes.ts`, `errors.ts`, `src/lib/site-url.ts` y `src/lib/supabase/cookie-options.ts`, etapa 3), en `src/lib/validation.ts` y en los módulos puros de categorías (`src/features/categories/schemas.ts`, `errors.ts`, `filters.ts`, `colors.ts` y `defaults.ts`, etapa 4) y en los de suscripciones (`src/features/subscriptions/schemas.ts`, `errors.ts`, `filters.ts`, `status.ts` y `labels.ts`, etapa 5); `test:integration` = Vitest sobre `tests/integration/` (carga `.env.test.local`, aplica la guardia; falla con un mensaje claro si falta la configuración); `test:db` = `supabase test db` (pgTAP, `supabase/tests/database/`); `db:types` = `supabase gen types typescript --local --schema public > src/types/database.ts && prettier --write src/types/database.ts`; `test:e2e` = Playwright (compila y arranca la app si `E2E_BASE_URL` es local). `test:dev` = Playwright con `playwright.dev.config.ts` contra `next dev` (§7, issue #9).
+- Scripts (`package.json`): `dev`, `build`, `start`, `lint`, `typecheck` (`next typegen && tsc --noEmit`), `format` / `format:check` (Prettier), `test` = Vitest solo sobre `tests/unit/` (no necesita red ni credenciales); `test:coverage` = lo mismo con `@vitest/coverage-v8` y umbral del 90 % de líneas en `src/lib/domain/`, en los módulos puros de autenticación (`src/features/auth/schemas.ts`, `routes.ts`, `errors.ts`, `src/lib/site-url.ts` y `src/lib/supabase/cookie-options.ts`, etapa 3), en `src/lib/validation.ts` y en los módulos puros de categorías (`src/features/categories/schemas.ts`, `errors.ts`, `filters.ts`, `colors.ts` y `defaults.ts`, etapa 4) y en los de suscripciones (`src/features/subscriptions/schemas.ts`, `errors.ts`, `filters.ts`, `status.ts` y `labels.ts`, etapa 5) y en los del dashboard (`src/features/dashboard/labels.ts` y `model.ts`, etapa 7); `test:integration` = Vitest sobre `tests/integration/` (carga `.env.test.local`, aplica la guardia; falla con un mensaje claro si falta la configuración); `test:db` = `supabase test db` (pgTAP, `supabase/tests/database/`); `db:types` = `supabase gen types typescript --local --schema public > src/types/database.ts && prettier --write src/types/database.ts`; `test:e2e` = Playwright (compila y arranca la app si `E2E_BASE_URL` es local). `test:dev` = Playwright con `playwright.dev.config.ts` contra `next dev` (§7, issue #9).
 - Vercel conectado al repositorio: despliegue de producción desde la rama `main`.
 
 ## 9. Supabase local, migraciones, tipos, seed y decisiones de modelo de datos (etapa 2)
@@ -529,7 +530,7 @@ Patrón común (`actions.ts`), reutilizable para suscripciones y pagos:
 2. Verificar la identidad con `getUser()` (nunca `getSession()`) → sin sesión válida, "Tu sesión ha caducado…" sin tocar la BD.
 3. Operar con el cliente de la sesión: `insert({ name, color })` sin `user_id` (lo pone `default auth.uid()`); `update({ name, color })` y `delete()` filtrados por `id` **y** `user_id` de la sesión, con `.select().maybeSingle()`: si no hay fila (no existe o es de otro usuario, oculta por RLS) → "La categoría no existe o no tienes acceso a ella." (misma respuesta en ambos casos). `id`, `user_id` y `created_at` nunca se envían en un `update`; `updated_at` lo fija el trigger.
 4. Traducir errores (`getCategoryErrorMessage`): `23505` al crear/editar → nombre duplicado (asociado al campo); `23503` al eliminar → "No se puede eliminar esta categoría porque tiene suscripciones vinculadas. Reasígnalas antes a otra categoría o a «Sin categoría»."; `23514`/`23502`/`22001`/`22P02` → datos no válidos; `42501` → sin permiso; errores de JWT de PostgREST → sesión caducada; cualquier otro → mensaje genérico de la operación. Nunca se muestra `message` ni `details`.
-5. `revalidatePath("/categories")`: según la documentación de Next 16 (`02-guides/server-actions.md`, `revalidatePath.md`), en una Server Action vuelve a renderizar la ruta actual en la misma respuesta, así que el listado se actualiza sin recargar. No se usa `updateTag`: no hay datos en caché etiquetados (`use cache`) y las rutas privadas son dinámicas.
+5. `revalidatePath("/categories")`: según la documentación de Next 16 (`02-guides/server-actions.md`, `revalidatePath.md`), en una Server Action vuelve a renderizar la ruta actual en la misma respuesta, así que el listado se actualiza sin recargar (desde la etapa 7 también se revalida `/dashboard`, que muestra el nombre y el color de la categoría). No se usa `updateTag`: no hay datos en caché etiquetados (`use cache`) y las rutas privadas son dinámicas.
 6. Devolver `{ ok: true, data: { category, message } }` (mensaje de éxito en español).
 
 Interfaz de las mutaciones: diálogos accesibles (foco inicial en el primer campo o en "Cancelar" en las confirmaciones, Escape, foco devuelto al disparador o, tras eliminar, a "Nueva categoría"; Tab y Mayús+Tab ciclan dentro del diálogo de forma síncrona con `keepTabFocusInside` de `src/lib/focus-wrap.ts`, usado por `DialogContent` y `AlertDialogContent`: Base UI devuelve el foco desde sus guardas en el siguiente fotograma y, mientras tanto, el foco quedaba fuera del diálogo); validación en línea tras el primer intento; envío en una transición con bloqueo de envíos duplicados (botón desactivado con "Guardando…"/"Eliminando…" y sin cerrar el diálogo a mitad); los datos escritos se conservan ante un error del servidor; el diálogo se cierra tras el éxito y el mensaje se anuncia en una región `aria-live`.
@@ -633,7 +634,7 @@ El día ancla (`billing_anchor_day`) lo calcula el servidor (`getAnchorDay(start
 
 ### 11.6 Operaciones (Server Actions) y errores
 
-Mismos pasos que §10.4: `validateInput` → `getUser()` → operación con el cliente de la sesión filtrada por `id` **y** `user_id` con `.select().maybeSingle()` (sin fila → "No se encontró la suscripción…", igual para un id ajeno o inexistente) → `revalidatePath` de `/subscriptions`, del detalle y de `/categories` (cambia su contador) → `{ ok: true, data: { subscription, message } }` o `{ ok: false, error, fieldErrors?, reason? }`. `insert` sin `user_id` (`default auth.uid()`).
+Mismos pasos que §10.4: `validateInput` → `getUser()` → operación con el cliente de la sesión filtrada por `id` **y** `user_id` con `.select().maybeSingle()` (sin fila → "No se encontró la suscripción…", igual para un id ajeno o inexistente) → `revalidatePath` de `/subscriptions`, del detalle, de `/categories` (cambia su contador) y, desde la etapa 7, de `/dashboard` → `{ ok: true, data: { subscription, message } }` o `{ ok: false, error, fieldErrors?, reason? }`. `insert` sin `user_id` (`default auth.uid()`).
 
 Traducción (`errors.ts`): `23503`/`42501` al crear o editar → categoría no disponible (asociado al campo); `23503` al eliminar → "tiene pagos registrados" con `reason: "has-payments"`; `23514`/`23502`/`22001`/`22P02`/`22007`/`22008` → datos no válidos; `42501` → sin permiso; JWT de PostgREST → sesión caducada; otro → mensaje genérico de la operación. Nunca se muestra `message` ni `details`.
 
@@ -648,7 +649,7 @@ Traducción (`errors.ts`): `23503`/`42501` al crear o editar → categoría no d
 
 - Con Cache Components y streaming, `notFound()` en el detalle responde **HTTP 200** con `<meta name="robots" content="noindex">` y la interfaz de "Suscripción no encontrada" (la respuesta ya ha empezado cuando se resuelve la consulta). No se filtra ningún dato ajeno; los E2E comprueban la interfaz y el `noindex`.
 - En `next dev` no hay shell prerenderizado: el `notFound()` llega antes de enviar la respuesta y Next responde con su documento de recuperación (`<html id="__next_error__">`) y **HTTP 404**, y el cliente lo pinta con `createRoot`, sin hidratar (`next/dist/client/app-index.js`). Chrome registra ese 404 del documento en la consola («Failed to load resource»; en `test:dev` solo se admite en los tests que visitan a propósito esa página y para esa URL exacta, §7) y, antes de la issue #23, React avisaba del `<script>` de `next-themes` creado en el cliente (corregido en `ThemeProvider`, §6). Lo mismo ocurre con el 404 global de una ruta inexistente (`not-found` por defecto bajo el layout raíz, también HTTP 404 en producción); su navegación cliente no se recorre porque ningún enlace de la app lleva a una ruta inexistente y su carga RSC (`?_rsc=`) responde 404, otro recurso que no se excusa. Mismo `noindex` y misma interfaz; `test:dev` recorre estas páginas.
-- Sin gráficos ni próximas renovaciones del dashboard (etapa 7). El historial de pagos llegó en la etapa 6 (§12).
+- Los gráficos y las próximas renovaciones del dashboard llegaron en la etapa 7 (§13); el historial de pagos, en la etapa 6 (§12).
 
 Pruebas: `tests/unit/domain-{dates,money,billing}.test.ts` y `subscription-*.test.ts`; `tests/integration/subscriptions-management.test.ts` (además de `subscriptions.test.ts` de la etapa 2); `supabase/tests/database/subscriptions_privileges.test.sql`; `tests/e2e/subscriptions.spec.ts`; y el recorrido de suscripciones en `tests/dev/dev-validation.spec.ts`. Detalle en `TESTING_GUIDELINES.md` §3 «Suscripciones (etapa 5)».
 
@@ -733,8 +734,113 @@ La interfaz previsualiza la nueva renovación con `nextBillingDateAfter` y la BD
 
 ### 12.11 Limitaciones y decisiones
 
-- No se editan, eliminan ni anulan pagos (D18); devoluciones, cobros reales y el dashboard (etapa 7) quedan fuera.
+- No se editan, eliminan ni anulan pagos (D18); devoluciones y cobros reales quedan fuera; el dashboard llegó en la etapa 7 (§13).
 - Una suscripción pausada o cancelada no admite pagos nuevos; si se reactiva con la renovación vencida, se elige la fecha al reactivar (§11.5) antes de registrar.
 - Pagar varias renovaciones atrasadas exige registrarlas una a una (cada pago avanza un periodo).
 
 Pruebas: `tests/unit/domain-payments.test.ts`, `domain-renewal-after-payment.test.ts`, `payment-{schemas,errors,filters}.test.ts`; `tests/integration/payments-management.test.ts`, `payments-concurrency.test.ts`, `payments-renewal-parity.test.ts` (y `payments.test.ts` de la etapa 2, adaptado); `supabase/tests/database/payments_register.test.sql`; `tests/e2e/payments.spec.ts`; y el recorrido de pagos en `tests/dev/dev-validation.spec.ts`. Detalle en `TESTING_GUIDELINES.md` §3 «Pagos (etapa 6)».
+
+## 13. Dashboard (etapa 7)
+
+Página `/dashboard` (RF-05): resumen de la cuenta con indicadores estimados y registrados, renovaciones próximas y vencidas, gasto por categoría, evolución de pagos, distribución por estado, últimos pagos y acciones rápidas. Solo lee datos y reutiliza los diálogos y las Server Actions de las etapas 5 y 6; sin migraciones, RPC, vistas ni dependencias nuevas.
+
+### 13.1 Arquitectura
+
+| Archivo | Tipo | Contenido |
+|---|---|---|
+| `src/lib/domain/dashboard.ts` | Puro (dominio) | `summarizeDashboard`, `categoryBreakdown`, `monthlyPaymentsSeries`, `upcomingRenewals`, `overdueRenewals`, `statusDistribution`, `latestPayments`, `formatPercent`, utilidades de meses (`shiftMonth`, `monthKey`, `firstDayOfMonth`, `paymentsRangeStart`, `monthBounds`) y constantes (`EVOLUTION_MONTHS = 12`, `EVOLUTION_PERIODS = [6, 12]`, `UPCOMING_DAYS = 30`, `DASHBOARD_LIST_LIMIT = 5`) |
+| `src/lib/domain/dates.ts` | Puro (dominio) | `formatLongDate` («viernes, 4 de diciembre de 2026», independiente de la zona del proceso) |
+| `src/features/dashboard/labels.ts` | Puro | Textos y formatos de la vista: meses largo/corto, «Hoy»/«Mañana»/«En N días», «hace N días», grupos de renovación, plurales de estado, `greetingName(email)` (parte local del email) |
+| `src/features/dashboard/model.ts` | Puro | `buildDashboardModel(data, today)`: aplica el dominio y devuelve un modelo serializable con los textos ya formateados (importes, fechas, porcentajes, enlaces) |
+| `src/features/dashboard/types.ts` | Tipos | `DashboardSubscriptionItem`, `DashboardData` |
+| `src/features/dashboard/queries.ts` | Servidor | `loadDashboardData(client, userId, today)` y `getDashboardData(userId, today)`; páginas por clave exportadas para los tests de integración |
+| `src/features/dashboard/components/` | UI | `dashboard-view` (cliente: compone la página y los diálogos), `dashboard-header`, `dashboard-indicators`, `dashboard-section`, `category-chart` y `payments-evolution-chart` (cliente, Recharts), `upcoming-renewals`, `overdue-renewals`, `status-distribution`, `latest-payments`, `quick-actions`, `dashboard-skeleton`, `dashboard-error`, `chart-tooltip` |
+
+Flujo: `page.tsx` (Server Component, `instant = false`) → `requireUser("/dashboard")` → `today = todayInMadrid()` → `<Suspense fallback={<DashboardSkeleton />}>` → `getDashboardData` → `buildDashboardModel` en el servidor → `DashboardView` (cliente) recibe el modelo ya transformado. Los gráficos son Client Components que solo pintan datos preparados; ningún cálculo de negocio se hace en el navegador.
+
+### 13.2 Definición de cada indicador
+
+| Indicador | Tipo | Definición |
+|---|---|---|
+| Gasto mensual estimado | Estimado | Suma de los costes anuales (RN-01) de las suscripciones `active` con su precio actual, dividida entre 12 una sola vez y redondeada half-up al mostrarla (RF-05.1, RN-04) |
+| Gasto anual estimado | Estimado | Suma de los costes anuales de las `active` (RF-05.2) |
+| Pagado este mes | Registrado | Suma del importe histórico de los pagos con `payment_date` en el mes natural de hoy (Madrid), de suscripciones en cualquier estado; con el número de pagos (RF-05.6) |
+| Suscripciones activas | Recuento | Número de `active` «de N suscripciones» (todas) |
+| Pagado este año | Registrado | Igual que el del mes, para el año natural de hoy |
+| Próximas renovaciones (30 días) | Estimado | Número de `active` con `next_billing_date` entre hoy y hoy + 30 (incluidos) y la suma de su importe **actual** por periodo (una renovación por suscripción) |
+| Renovaciones vencidas | Recuento | `active` con `next_billing_date` anterior a hoy |
+| Pausadas / Canceladas | Recuento | Número de suscripciones en cada estado |
+
+### 13.3 Estimado frente a real
+
+- **Estimado** (chip «Estimado»): proyección con los precios actuales de las suscripciones activas; no depende de los pagos (RN-04). Coincide con los totales de `/subscriptions`.
+- **Registrado** (chip «Registrado»): pagos reales con su importe histórico (RN-10), incluidos los de suscripciones pausadas o canceladas. Coincide con «Gasto real registrado» de `/payments` para el mes y el año.
+- Una leyenda bajo los indicadores explica la diferencia. Ninguno se deriva del otro: un mes sin pagos registrados muestra 0,00 € pagados aunque haya gasto estimado.
+
+### 13.4 Agregación
+
+Se reutilizan `summarizeSubscriptions`/`annualCostCents` (`billing.ts`) y `summarizePayments`/`paymentsInRange` (`payments.ts`), sin duplicar reglas. Estimados: costes anuales en céntimos enteros sumados y divididos entre 12 una sola vez sobre el total (§5). Registrados: suma de céntimos enteros. Recuentos: sobre todas las suscripciones del usuario.
+
+### 13.5 Política monetaria y temporal
+
+- Dinero en céntimos enteros (`toCents` al leer); formato `formatEUR` (`Intl.NumberFormat('es-ES', EUR)`) solo en el modelo.
+- `today` = `todayInMadrid()` calculado **en el servidor** después de verificar la sesión y pasado a todas las funciones puras (deterministas) y al diálogo «Registrar pago» (H6 etapa 6). Mes y año naturales de `today`; fechas como texto `YYYY-MM-DD` con aritmética en UTC.
+- Fecha del encabezado: `formatLongDate(today)`; fechas de las listas `dd/mm/aaaa`; meses del gráfico «dic 26» (eje) y «diciembre de 2026» (tabla y tooltip).
+
+### 13.6 Categorías y porcentajes
+
+- `categoryBreakdown`: costes anuales de las `active` agrupados por categoría (o «Sin categoría», con su gris reservado `UNCATEGORIZED_COLOR`); mensual = anual / 12 por grupo, redondeado al mostrar (RN-03). Las categorías sin coste activo no aparecen. Orden: coste descendente, nombre (collator es-ES) e id.
+- Porcentaje = anual de la categoría / anual total, con un decimal (`formatPercent`, «35,1 %»). Ni los mensuales ni los porcentajes redondeados se ajustan: su suma puede diferir del total (hasta 1 céntimo por categoría, o unas décimas del 100 %), y una nota indica que **el total es la referencia**.
+- Gráfico de anillo (`PieChart` de tamaño fijo, color de la categoría en el `fill` de cada dato) y una tabla visible (categoría, mensual, anual, porcentaje y fila «Total») que hace de leyenda y de alternativa accesible. Sin activas: estado vacío en lugar del gráfico.
+
+### 13.7 Evolución de pagos registrados
+
+- `monthlyPaymentsSeries(payments, today, 12)`: 12 meses naturales hasta el actual (incluido), en orden cronológico, con 0 en los meses sin pagos; los pagos fuera del rango se ignoran (no se proyecta nada).
+- Selector «6 meses» / «12 meses» (`aria-pressed`, estado local; por defecto 6): el modelo trae las dos series, así que cambiar no hace peticiones. La descripción muestra el total del periodo.
+- `BarChart` en un `ResponsiveContainer` de altura fija; el mes en curso, resaltado (`--primary`) y marcado «(en curso)». Tabla `sr-only` con mes, importe y número de pagos, dentro de un `div.sr-only` (sobre una `<table>`, `sr-only` no limita el ancho y desbordaba a 375 px). Los gráficos usan `accessibilityLayer={false}` y un contenedor `aria-hidden`: la alternativa accesible son las tablas.
+
+### 13.8 Renovaciones
+
+- `upcomingRenewals(subs, today, 30)`: `active` con la renovación **almacenada** entre hoy y hoy + 30 (incluidos), por fecha y nombre; nunca se avanza la fecha (§11.4). Se muestran las 5 primeras con nombre (enlace al detalle), categoría, periodicidad, importe, fecha, «Hoy»/«Mañana»/«En N días» y el grupo de `getRenewalIndicator` («Renueva hoy», «Próximos 7 días», «Próximos 30 días»); si hay más, «Se muestran 5 de N renovaciones.». «Ver todas» enlaza a `/subscriptions?status=active&sort=renewal-asc`.
+- Sin próximas: «No tienes renovaciones en los próximos 30 días.».
+
+### 13.9 Vencidas
+
+- `overdueRenewals(subs, today)`: `active` con la renovación almacenada anterior a hoy, de la más antigua a la más reciente. Sección «Renovaciones vencidas (N)» sobre los gráficos, con «Vencida el dd/mm/aaaa (hace N días)», el importe del **periodo pendiente** (no una deuda acumulada: cada pago avanza un periodo, §12.2) y «Registrar pago de X», que abre `RegisterPaymentDialog` con esa suscripción fija.
+- Sin vencidas, una línea discreta: «Sin renovaciones vencidas: tus suscripciones activas están al día.».
+
+### 13.10 Obtención de datos
+
+`loadDashboardData` lanza **cuatro consultas en paralelo** con el cliente de la sesión, filtradas por `user_id` (además de RLS), solo con las columnas necesarias y sin N+1:
+
+1. Suscripciones (todas) con la categoría embebida: `fetchAllRows`, orden por `id`.
+2. Pagos con `payment_date` entre el día 1 del mes de hace 11 meses (`paymentsRangeStart`) y hoy: `fetchAllRows` con paginación por clave (`payment_date desc, created_at desc, id desc`, issue #24). Cubre la evolución de 12 meses y todo el año en curso; **nunca se lee todo el historial**.
+3. Últimos 5 pagos de todo el historial (pueden ser anteriores al rango), con la suscripción y su categoría actual embebidas: `limit(5)` con el mismo orden total.
+4. Categorías (todas): `fetchAllRows`, para el selector del diálogo «Nueva suscripción» (las embebidas en 1 solo incluyen las que están en uso).
+
+Si cualquier consulta falla, el resultado es `{ ok: false }` y la página muestra el encabezado y un error con «Reintentar» (`router.refresh()`): un error nunca se presenta como ceros. Las sumas se hacen en el dominio, sin RPC, vistas ni tablas (volumen personal).
+
+### 13.11 Revalidación
+
+Las Server Actions que cambian datos del dashboard llaman a `revalidatePath("/dashboard")`: crear, editar, cambiar de estado y eliminar suscripciones (`subscriptions/actions.ts`), crear, editar y eliminar categorías (`categories/actions.ts`: nombre y color embebidos) y `registerPayment` (desde la etapa 6). Las acciones lanzadas desde el propio dashboard devuelven la página actualizada en la misma respuesta.
+
+### 13.12 Componentes reutilizados
+
+`SubscriptionFormDialog` (botón «+ Suscripción», con nombre accesible «Añadir suscripción»; acción rápida «Nueva suscripción»; estado vacío), `RegisterPaymentDialog` (vencidas con la suscripción fija; «Registrar pago» de las acciones rápidas y de «Últimos pagos» con el selector de activas), `PaymentCategoryLabel`, `paymentDetailLabel` y `paymentPath` de pagos (`paymentDetailLabel` se movió a `payments/filters.ts`, puro, para usarlo desde el modelo; `payment-list.tsx` lo reexporta), `ColorSwatch`/`UNCATEGORIZED_COLOR` de categorías, etiquetas de suscripciones (`BILLING_CYCLE_LABELS`, `UNCATEGORIZED_LABEL`), `EmptyState`, `FormAlert` y componentes shadcn/ui. Excepción documentada a §2: el dashboard importa estos elementos de otros features.
+
+### 13.13 Seguridad
+
+- `requireUser` en la página (sin sesión → `/login?next=/dashboard`); cliente con la clave publicable y la sesión; filtro por el `user_id` verificado y RLS como barrera final. Nunca `service_role`.
+- Las consultas con el id de otro usuario devuelven listas vacías (RLS) y un cliente anónimo recibe error. Ningún dato ajeno aparece en el dashboard (integración y E2E).
+- Solo lectura: las escrituras pasan por las Server Actions existentes, que validan con Zod y toman la identidad de la sesión.
+
+### 13.14 Limitaciones y decisiones
+
+- Los porcentajes y los mensuales por categoría no se ajustan para sumar exactamente el total (§13.6).
+- La evolución solo cubre 12 meses naturales; el historial completo está en `/payments`.
+- El importe de las próximas renovaciones usa el precio actual (estimado), no el que se acabe pagando.
+- El saludo usa la parte local del email: no hay nombre de perfil.
+- Gráfico de anillo en lugar de barras para el gasto por categoría (nota «Etapa 7» de RF-05.5), con la tabla como referencia exacta.
+- Con `<Activity>` de Next 16, el dashboard queda montado y oculto tras navegar en el cliente: sus `aria-label` (p. ej. «Suscripciones por estado») pueden coincidir con un `getByLabel` no exacto en otra página; los tests usan `exact: true` o filtran por elementos visibles.
+
+Pruebas: `tests/unit/domain-dashboard.test.ts`, `dashboard-model.test.ts` y `domain-dates.test.ts` (`formatLongDate`); `tests/integration/dashboard.test.ts`; `tests/e2e/dashboard.spec.ts` (con `tests/e2e/helpers/dashboard.ts`); y el recorrido del dashboard en `tests/dev/dev-validation.spec.ts`. Detalle en `TESTING_GUIDELINES.md` §3 «Dashboard (etapa 7)».

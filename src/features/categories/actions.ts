@@ -34,6 +34,9 @@ import {
 } from "./schemas";
 import type { CategorySummary } from "./types";
 
+/** El dashboard muestra el nombre y el color de las categorías (etapa 7). */
+const DASHBOARD_PATH = "/dashboard";
+
 export type CategoryActionResult<TData, TField extends string> =
   { ok: true; data: TData } | { ok: false; error: string; fieldErrors?: FieldErrors<TField> };
 
@@ -83,6 +86,7 @@ export async function createCategory(
   }
 
   revalidatePath(CATEGORIES_PATH);
+  revalidatePath(DASHBOARD_PATH);
   return { ok: true, data: { category: data, message: `Categoría «${data.name}» creada.` } };
 }
 
@@ -118,6 +122,7 @@ export async function updateCategory(
   if (!data) return { ok: false, error: CATEGORY_ERROR_MESSAGES.notFound };
 
   revalidatePath(CATEGORIES_PATH);
+  revalidatePath(DASHBOARD_PATH);
   return { ok: true, data: { category: data, message: `Categoría «${data.name}» actualizada.` } };
 }
 
@@ -148,5 +153,6 @@ export async function deleteCategory(
   if (!data) return { ok: false, error: CATEGORY_ERROR_MESSAGES.notFound };
 
   revalidatePath(CATEGORIES_PATH);
+  revalidatePath(DASHBOARD_PATH);
   return { ok: true, data: { category: data, message: `Categoría «${data.name}» eliminada.` } };
 }

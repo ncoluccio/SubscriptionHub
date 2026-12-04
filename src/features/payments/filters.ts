@@ -4,7 +4,7 @@
  * con una sola consulta y se filtra y ordena en memoria; los filtros viven en la URL y un
  * parámetro no válido se ignora (valor por defecto), nunca es un error.
  */
-import { compareIsoDates, isIsoDate, type IsoDate } from "@/lib/domain/dates";
+import { compareIsoDates, formatDate, isIsoDate, type IsoDate } from "@/lib/domain/dates";
 
 import type { PaymentItem } from "./types";
 
@@ -13,6 +13,11 @@ export const PAYMENTS_PATH = "/payments";
 /** Ruta del detalle de un pago. */
 export function paymentPath(id: string): string {
   return `${PAYMENTS_PATH}/${id}`;
+}
+
+/** Nombre accesible del enlace al detalle de un pago (historial, detalle y dashboard). */
+export function paymentDetailLabel(payment: Pick<PaymentItem, "paymentDate" | "subscription">): string {
+  return `Ver detalle del pago de ${payment.subscription.name} del ${formatDate(payment.paymentDate)}`;
 }
 
 /** Valor del filtro de categoría para «Sin categoría». */

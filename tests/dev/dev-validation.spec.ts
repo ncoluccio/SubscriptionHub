@@ -10,6 +10,9 @@
  */
 import { expect, test as base, type Page } from "@playwright/test";
 
+import { getRenewalDate } from "@/lib/domain/billing";
+import { addDays, todayInMadrid } from "@/lib/domain/dates";
+
 import { createConfirmedAccount, loginAs } from "../e2e/helpers/auth";
 import { signInClient } from "../e2e/helpers/categories";
 import { addPayment, addSubscription } from "../e2e/helpers/subscriptions";
@@ -345,6 +348,63 @@ test.describe("Modo dev: rutas sin errores ni insights de Next.js", () => {
     await expect(page.getByRole("dialog")).toBeHidden();
     await expect(history.getByRole("listitem")).toHaveCount(2);
     await consoleWatch.settle();
+  });
+
+  // Etapa 7: el dashboard con datos y gráficos de Recharts (dona y barras) no debe producir
+  // errores de hidratación, avisos de tamaño 0 ni insights, en carga directa, en navegación
+  // cliente (también volviendo a él desde otra página, con la anterior oculta por Activity) y
+  // tras las Server Actions de sus diálogos.
+  test("con sesión: dashboard con datos, gráficos, selector y diálogos (etapa 7)", async ({ page, consoleWatch }) => {
+    const account = await createConfirmedAccount("dev-dashboard");
+    // Los avisos (console.warn) no hacen fallar el recorrido general; aquí se exige que Recharts
+    // no avise de un contenedor de tamaño 0 («The width(0) and height(0) of chart…»).
+    const chartWarnings: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "warning" && /width\(|height\(|recharts/i.test(message.text())) {
+        chartWarnings.push(firstLine(message.text()));
+      }
+    });
+    const client = await signInClient(account);
+    const today = todayInMadrid();
+    const overdue = await addSubscription(client, {
+      name: "Dev vencida",
+      amountCents: 450,
+      startDate: addDays(today, -40),
+      nextBillingDate: getRenewalDate(addDays(today, -40), "monthly", 1),
+    });
+    await addPayment(client, overdue, { paymentDate: addDays(today, -10) });
+    await addSubscription(client, { name: "Dev próxima", amountCents: 1299 });
+    await loginAs(page, account);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("table", { name: "Gasto mensual estimado por categoría" })).toBeVisible();
+    await consoleWatch.settle();
+
+    // Carga directa y selector de la evolución (estado de cliente).
+    await page.goto("/dashboard");
+    await expectHeading(page, "Dashboard");
+    await main.getByRole("button", { name: "12 meses" }).click();
+    await expect(main.getByRole("button", { name: "12 meses" })).toHaveAttribute("aria-pressed", "true");
+    await consoleWatch.settle();
+
+    // Diálogo «Nueva suscripción» (Server Action + revalidación de /dashboard).
+    await main.getByRole("button", { name: "Añadir suscripción" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Nombre").fill("Dev nueva");
+    await dialog.getByLabel("Importe (€)").fill("3,00");
+    await dialog.getByLabel("Categoría").selectOption({ label: "Sin categoría" });
+    await dialog.getByRole("button", { name: "Crear suscripción" }).click();
+    await expect(dialog).toBeHidden();
+    await consoleWatch.settle();
+
+    // Navegación cliente a otra página y vuelta al dashboard (barra lateral).
+    const sidebar = page.getByRole("navigation", { name: "Navegación principal" });
+    await sidebar.getByRole("link", { name: "Historial de pagos" }).click();
+    await expectHeading(page, "Historial de pagos");
+    await consoleWatch.settle();
+    await sidebar.getByRole("link", { name: "Dashboard" }).click();
+    await expectHeading(page, "Dashboard");
+    await consoleWatch.settle();
+    expect(chartWarnings, "Recharts no debe avisar del tamaño del gráfico").toEqual([]);
   });
 
   // Issue #23: las páginas «no encontrado» de los detalles (`notFound()`). En `next dev` la

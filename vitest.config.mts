@@ -40,6 +40,10 @@ export default defineConfig({
         "src/features/payments/schemas.ts",
         "src/features/payments/errors.ts",
         "src/features/payments/filters.ts",
+        // Etapa 7: módulos puros del dashboard (textos y modelo de presentación); los cálculos
+        // están en `src/lib/domain/dashboard.ts`.
+        "src/features/dashboard/labels.ts",
+        "src/features/dashboard/model.ts",
         "src/lib/site-url.ts",
         "src/lib/supabase/cookie-options.ts",
       ],
