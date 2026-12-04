@@ -7,12 +7,15 @@
  * (`subscription:subscriptions(..., category:categories(...))`, FK compuestas), sin N+1.
  *
  * Los listados se leen COMPLETOS (H1 etapa 6): PostgREST corta cada respuesta en
- * `max_rows` (1000), así que se paginan con `fetchAllRows` en el orden del historial
- * (`payment_date desc, created_at desc, id desc`, total y determinista).
+ * `max_rows` (1000), así que se paginan con `fetchAllRows` por clave (keyset, issue #24) en
+ * el orden del historial (`payment_date desc, created_at desc, id desc`, total y determinista).
  */
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { toCents } from "@/lib/domain/money";
-import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { fetchAllRows, keysetFilter, type FetchPage } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
+import type { Database } from "@/types/database";
 
 import { getPaymentErrorMessage } from "./errors";
 import { sortOptionsByName, sortPayments } from "./filters";
@@ -53,14 +56,60 @@ type PayableSubscriptionRow = {
   next_billing_date: string;
 };
 
-/** Orden total del historial en la BD (más recientes primero), necesario para paginar. */
-function orderPayments<TQuery extends { order: (column: string, options: { ascending: boolean }) => TQuery }>(
-  query: TQuery,
-): TQuery {
-  return query
-    .order("payment_date", { ascending: false })
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false });
+/**
+ * Página del historial de pagos del usuario (de una suscripción si se indica) para
+ * `fetchAllRows`: orden total en la BD (más recientes primero: `payment_date desc,
+ * created_at desc, id desc`) y, tras la primera página, solo los pagos POSTERIORES en ese
+ * orden a la última fila leída (keyset con empates de fecha y `created_at`, issue #24).
+ * Exportada para los tests de integración de la paginación.
+ */
+export function paymentsPage(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  subscriptionId?: string,
+): FetchPage<PaymentRow> {
+  return (after, pageSize) => {
+    let query = supabase.from("payments").select(PAYMENT_SELECT, { count: "exact" }).eq("user_id", userId);
+    if (subscriptionId !== undefined) query = query.eq("subscription_id", subscriptionId);
+    if (after) {
+      query = query.or(
+        keysetFilter([
+          { column: "payment_date", ascending: false, value: after.payment_date },
+          { column: "created_at", ascending: false, value: after.created_at },
+          { column: "id", ascending: false, value: after.id },
+        ]),
+      );
+    }
+    return query
+      .order("payment_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(pageSize);
+  };
+}
+
+/**
+ * Suscripciones (selector y filtro) y categorías (filtro) por páginas: orden total por `id`
+ * y, tras la primera página, solo las filas con `id` mayor que la última leída (keyset).
+ */
+function payableSubscriptionsPage(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): FetchPage<PayableSubscriptionRow> {
+  return (after, pageSize) => {
+    const query = supabase
+      .from("subscriptions")
+      .select(PAYABLE_SUBSCRIPTION_SELECT, { count: "exact" })
+      .eq("user_id", userId);
+    return (after ? query.gt("id", after.id) : query).order("id").limit(pageSize);
+  };
+}
+
+function categoryOptionsPage(supabase: SupabaseClient<Database>, userId: string): FetchPage<PaymentFilterOption> {
+  return (after, pageSize) => {
+    const query = supabase.from("categories").select("id, name", { count: "exact" }).eq("user_id", userId);
+    return (after ? query.gt("id", after.id) : query).order("id").limit(pageSize);
+  };
 }
 
 function toPaymentItem(row: PaymentRow): PaymentItem {
@@ -112,28 +161,9 @@ export interface PaymentsPageData {
 export async function listPaymentsPageData(userId: string): Promise<QueryResult<PaymentsPageData>> {
   const supabase = await createClient();
   const [payments, subscriptions, categories] = await Promise.all([
-    fetchAllRows((from, to) =>
-      orderPayments(supabase.from("payments").select(PAYMENT_SELECT, { count: "exact" }).eq("user_id", userId)).range(
-        from,
-        to,
-      ),
-    ),
-    fetchAllRows((from, to) =>
-      supabase
-        .from("subscriptions")
-        .select(PAYABLE_SUBSCRIPTION_SELECT, { count: "exact" })
-        .eq("user_id", userId)
-        .order("id")
-        .range(from, to),
-    ),
-    fetchAllRows((from, to) =>
-      supabase
-        .from("categories")
-        .select("id, name", { count: "exact" })
-        .eq("user_id", userId)
-        .order("id")
-        .range(from, to),
-    ),
+    fetchAllRows(paymentsPage(supabase, userId)),
+    fetchAllRows(payableSubscriptionsPage(supabase, userId)),
+    fetchAllRows(categoryOptionsPage(supabase, userId)),
   ]);
   if (payments.error) return { ok: false, error: getPaymentErrorMessage(payments.error, "list").message };
   if (subscriptions.error) return { ok: false, error: getPaymentErrorMessage(subscriptions.error, "list").message };
@@ -161,15 +191,7 @@ export async function listSubscriptionPayments(
   // Id mal formada: la página mostrará «no encontrada»; no se consulta la BD.
   if (!paymentIdSchema.safeParse(subscriptionId).success) return { ok: true, data: [] };
   const supabase = await createClient();
-  const { data, error } = await fetchAllRows((from, to) =>
-    orderPayments(
-      supabase
-        .from("payments")
-        .select(PAYMENT_SELECT, { count: "exact" })
-        .eq("user_id", userId)
-        .eq("subscription_id", subscriptionId),
-    ).range(from, to),
-  );
+  const { data, error } = await fetchAllRows(paymentsPage(supabase, userId, subscriptionId));
   if (error) return { ok: false, error: getPaymentErrorMessage(error, "list").message };
   return { ok: true, data: sortPayments(data.map(toPaymentItem), "date-desc") };
 }

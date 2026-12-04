@@ -6,9 +6,12 @@
  * categoría y el número de pagos llegan en la MISMA consulta (relaciones embebidas de
  * PostgREST `category:categories(...)` y `payments(count)`), sin N+1.
  */
-import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { fetchAllRows, type FetchPage } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 import { toCents } from "@/lib/domain/money";
+import type { Database } from "@/types/database";
 
 import { getSubscriptionErrorMessage } from "./errors";
 import { sortByName } from "./filters";
@@ -58,6 +61,25 @@ function toSubscriptionItem(row: SubscriptionRow): SubscriptionItem {
   };
 }
 
+/**
+ * Páginas de suscripciones y de categorías (selector y filtro) para `fetchAllRows`: orden
+ * total por `id` y, tras la primera página, solo las filas con `id` mayor que la última leída
+ * (keyset, issue #24).
+ */
+function subscriptionsPage(supabase: SupabaseClient<Database>, userId: string): FetchPage<SubscriptionRow> {
+  return (after, pageSize) => {
+    const query = supabase.from("subscriptions").select(SUBSCRIPTION_SELECT, { count: "exact" }).eq("user_id", userId);
+    return (after ? query.gt("id", after.id) : query).order("id").limit(pageSize);
+  };
+}
+
+function categoryOptionsPage(supabase: SupabaseClient<Database>, userId: string): FetchPage<CategoryOption> {
+  return (after, pageSize) => {
+    const query = supabase.from("categories").select("id, name, color", { count: "exact" }).eq("user_id", userId);
+    return (after ? query.gt("id", after.id) : query).order("id").limit(pageSize);
+  };
+}
+
 export interface SubscriptionsPageData {
   subscriptions: SubscriptionItem[];
   categories: CategoryOption[];
@@ -69,24 +91,11 @@ export interface SubscriptionsPageData {
  */
 export async function listSubscriptionsPageData(userId: string): Promise<QueryResult<SubscriptionsPageData>> {
   const supabase = await createClient();
-  // Listados completos (H1 etapa 6): paginados por encima de `max_rows` con orden total.
+  // Listados completos (H1 etapa 6): paginados por encima de `max_rows` por clave (keyset,
+  // issue #24) sobre el orden total por `id`: cada página sigue tras la última fila leída.
   const [subscriptions, categories] = await Promise.all([
-    fetchAllRows((from, to) =>
-      supabase
-        .from("subscriptions")
-        .select(SUBSCRIPTION_SELECT, { count: "exact" })
-        .eq("user_id", userId)
-        .order("id")
-        .range(from, to),
-    ),
-    fetchAllRows((from, to) =>
-      supabase
-        .from("categories")
-        .select("id, name, color", { count: "exact" })
-        .eq("user_id", userId)
-        .order("id")
-        .range(from, to),
-    ),
+    fetchAllRows(subscriptionsPage(supabase, userId)),
+    fetchAllRows(categoryOptionsPage(supabase, userId)),
   ]);
   if (subscriptions.error) {
     return { ok: false, error: getSubscriptionErrorMessage(subscriptions.error, "list").message };
@@ -120,14 +129,7 @@ export async function getSubscriptionDetail(
   const supabase = await createClient();
   const [subscription, categories] = await Promise.all([
     supabase.from("subscriptions").select(SUBSCRIPTION_SELECT).eq("id", id).eq("user_id", userId).maybeSingle(),
-    fetchAllRows((from, to) =>
-      supabase
-        .from("categories")
-        .select("id, name, color", { count: "exact" })
-        .eq("user_id", userId)
-        .order("id")
-        .range(from, to),
-    ),
+    fetchAllRows(categoryOptionsPage(supabase, userId)),
   ]);
   if (subscription.error) {
     return { ok: false, error: getSubscriptionErrorMessage(subscription.error, "read").message };

@@ -12,9 +12,21 @@ import { expect, test as base, type Page } from "@playwright/test";
 
 import { createConfirmedAccount, loginAs } from "../e2e/helpers/auth";
 import { signInClient } from "../e2e/helpers/categories";
-import { addSubscription } from "../e2e/helpers/subscriptions";
+import { addPayment, addSubscription } from "../e2e/helpers/subscriptions";
 
-import { isBrowserConsoleIssue } from "./helpers/dev-log";
+import {
+  EXPECTED_BROWSER_CONSOLE_ERRORS,
+  isBrowserConsoleIssue,
+  notFoundDocumentError,
+  type ExpectedConsoleError,
+} from "./helpers/dev-log";
+
+/** Router público de Next (`window.next.router`), para provocar una navegación cliente a una ruta sin enlace. */
+declare global {
+  interface Window {
+    next?: { router?: { push: (href: string) => void } };
+  }
+}
 
 const PRIVATE_PAGES = [
   { path: "/dashboard", heading: "Dashboard", link: "Dashboard" },
@@ -35,21 +47,31 @@ interface ConsoleWatch {
   issues: string[];
   /** Espera a que la página quede en silencio (sondeo con plazo máximo, sin esperas fijas). */
   settle: () => Promise<void>;
+  /**
+   * Admite, solo en este test y solo para esa URL exacta, el 404 del documento de una página
+   * «no encontrado» que se visita a propósito (issue #23; `notFoundDocumentError`). Fuera de
+   * eso, ningún 404 se excusa.
+   */
+  expectNotFoundDocument: (path: string) => void;
 }
 
 const test = base.extend<{ consoleWatch: ConsoleWatch }>({
   // `provide` es el `use` de los fixtures de Playwright (otro nombre para que la regla de
   // hooks de React no lo confunda con `use()`).
-  consoleWatch: async ({ page }, provide) => {
+  consoleWatch: async ({ page, baseURL }, provide) => {
     const issues: string[] = [];
+    const expected: ExpectedConsoleError[] = [...EXPECTED_BROWSER_CONSOLE_ERRORS];
     let lastActivity = Date.now();
     const touch = () => {
       lastActivity = Date.now();
     };
     page.on("console", (message) => {
       touch();
-      if (isBrowserConsoleIssue(message.type(), message.text())) {
-        issues.push(`[${page.url()}] console.${message.type()}: ${firstLine(message.text())}`);
+      // La URL de origen del mensaje acota las excepciones de la lista cerrada (issue #23).
+      if (isBrowserConsoleIssue(message.type(), message.text(), message.location().url, expected)) {
+        issues.push(
+          `[${page.url()}] console.${message.type()}: ${firstLine(message.text())} <${message.location().url}>`,
+        );
       }
     });
     page.on("pageerror", (error) => {
@@ -66,7 +88,12 @@ const test = base.extend<{ consoleWatch: ConsoleWatch }>({
         .toBeGreaterThanOrEqual(QUIET_MS);
     };
 
-    await provide({ issues, settle });
+    const expectNotFoundDocument = (path: string) => {
+      if (!baseURL) throw new Error("baseURL no configurada");
+      expected.push(notFoundDocumentError(new URL(path, baseURL).href));
+    };
+
+    await provide({ issues, settle, expectNotFoundDocument });
 
     // Tras el test, ningún problema en la consola del navegador.
     await settle();
@@ -318,5 +345,112 @@ test.describe("Modo dev: rutas sin errores ni insights de Next.js", () => {
     await expect(page.getByRole("dialog")).toBeHidden();
     await expect(history.getByRole("listitem")).toHaveCount(2);
     await consoleWatch.settle();
+  });
+
+  // Issue #23: las páginas «no encontrado» de los detalles (`notFound()`). En `next dev` la
+  // carga directa responde con el documento de recuperación de Next (HTTP 404) y el cliente
+  // lo pinta sin hidratar: ni el aviso de React por el `<script>` del tema ni ningún otro
+  // error. El único mensaje admitido es el 404 del propio documento, solo para cada URL
+  // visitada a propósito (`consoleWatch.expectNotFoundDocument`).
+  test("con sesión: detalles inexistentes, ajenos y mal formados muestran «no encontrado» (issue #23)", async ({
+    page,
+    consoleWatch,
+  }) => {
+    const other = await createConfirmedAccount("dev-notfound-other");
+    const otherClient = await signInClient(other);
+    const foreignSubscription = await addSubscription(otherClient, { name: "Dev ajena secreta" });
+    const { paymentId: foreignPaymentId } = await addPayment(otherClient, foreignSubscription);
+
+    const account = await createConfirmedAccount("dev-notfound");
+    await loginAs(page, account);
+
+    const missingId = "00000000-0000-4000-8000-000000000000";
+    const cases = [
+      { path: `/subscriptions/${missingId}`, heading: "Suscripción no encontrada" },
+      { path: `/subscriptions/${foreignSubscription.id}`, heading: "Suscripción no encontrada" },
+      { path: "/subscriptions/no-es-un-uuid", heading: "Suscripción no encontrada" },
+      { path: `/payments/${missingId}`, heading: "Pago no encontrado" },
+      { path: `/payments/${foreignPaymentId}`, heading: "Pago no encontrado" },
+      { path: "/payments/no-es-un-uuid", heading: "Pago no encontrado" },
+    ];
+
+    // Carga directa: «no encontrado» con `noindex` y sin datos de la otra cuenta.
+    for (const { path, heading } of cases) {
+      consoleWatch.expectNotFoundDocument(path);
+      await page.goto(path);
+      await expectHeading(page, heading);
+      await expect(page.locator('meta[name="robots"][content="noindex"]')).toHaveCount(1);
+      await expect(page.getByText("Dev ajena secreta")).toHaveCount(0);
+      await consoleWatch.settle();
+    }
+
+    // Desde «no encontrado» (pintado en el cliente), el enlace de vuelta funciona.
+    await page.getByRole("main").getByRole("link", { name: "Volver al historial de pagos" }).click();
+    await expectHeading(page, "Historial de pagos");
+    await consoleWatch.settle();
+
+    // Navegación cliente (sin recargar el documento) a los detalles inexistente y ajeno.
+    for (const { path, heading } of cases.filter(({ path }) => !path.endsWith("no-es-un-uuid"))) {
+      await page.evaluate((href) => {
+        if (!window.next?.router) throw new Error("window.next.router no disponible");
+        window.next.router.push(href);
+      }, path);
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
+      await expectHeading(page, heading);
+      await expect(page.getByText("Dev ajena secreta")).toHaveCount(0);
+      await consoleWatch.settle();
+    }
+  });
+
+  // H1 (issues #23 y #24, iteración 1): el 404 global de una ruta inexistente (`not-found` por
+  // defecto de Next bajo el layout raíz), con y sin sesión, en carga directa. Mismo tratamiento
+  // que los detalles: solo se admite el 404 de ese documento. Sin navegación cliente: ningún
+  // enlace de la app lleva a una ruta inexistente, y Next pediría su carga RSC
+  // (`/ruta-que-no-existe?_rsc=…`), que responde 404 —correcto— y Chrome lo registraría como
+  // otro recurso, que no se excusa.
+  test("404 global: una ruta inexistente muestra «no encontrado» sin errores (issue #23)", async ({
+    page,
+    consoleWatch,
+  }) => {
+    const publicMissing = "/ruta-que-no-existe";
+    // Bajo un segmento privado (sin `not-found` propio): también el 404 global.
+    const privateMissing = "/subscriptions/x/y";
+
+    const expectGlobalNotFound = async (path: string) => {
+      consoleWatch.expectNotFoundDocument(path);
+      const response = await page.goto(path);
+      expect(response?.status()).toBe(404);
+      await expect(page.getByRole("heading", { level: 1, name: "404" })).toBeVisible();
+      await expect(page.locator('meta[name="robots"][content="noindex"]')).toHaveCount(1);
+      await consoleWatch.settle();
+    };
+
+    // Sin sesión.
+    await expectGlobalNotFound(publicMissing);
+
+    // Con sesión (también bajo un segmento privado).
+    const account = await createConfirmedAccount("dev-global-404");
+    await loginAs(page, account);
+    await expectGlobalNotFound(publicMissing);
+    await expectGlobalNotFound(privateMissing);
+  });
+
+  // H2 (issues #23 y #24, iteración 1): fuera de los tests que visitan a propósito una página
+  // «no encontrado», el 404 de un documento no se excusa (p. ej. el de un detalle válido).
+  // No usa `consoleWatch`: comprueba que, sin `expectNotFoundDocument`, ese mensaje cuenta.
+  test("sin la excepción del test, el 404 de un documento de detalle es un fallo (issue #23)", async ({ page }) => {
+    const account = await createConfirmedAccount("dev-404-strict");
+    await loginAs(page, account);
+    const messages: { type: string; text: string; url: string }[] = [];
+    page.on("console", (message) =>
+      messages.push({ type: message.type(), text: message.text(), url: message.location().url }),
+    );
+
+    await page.goto("/subscriptions/00000000-0000-4000-8000-000000000000");
+    await expectHeading(page, "Suscripción no encontrada");
+
+    const document404 = () => messages.filter(({ text }) => text.startsWith("Failed to load resource"));
+    await expect.poll(() => document404().length).toBeGreaterThan(0);
+    for (const { type, text, url } of document404()) expect(isBrowserConsoleIssue(type, text, url)).toBe(true);
   });
 });

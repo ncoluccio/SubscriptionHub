@@ -2,8 +2,8 @@
  * E2E añadidos por Testing (etapa 6, iteración 1), contra el build de producción:
  *
  * - Páginas «no encontrado» (pago y suscripción): en producción no registran errores en la
- *   consola del navegador (en `next dev` sí aparece el aviso «Encountered a script tag…»,
- *   limitación preexistente de la etapa 5 que solo afecta a desarrollo).
+ *   consola del navegador (en `next dev` el aviso «Encountered a script tag…» se corrigió
+ *   en la issue #23 y `test:dev` recorre estas páginas).
  * - Doble envío con la Server Action ralentizada: mientras se registra, los botones están
  *   deshabilitados, se muestra «Registrando…», Escape no cierra el diálogo y solo se
  *   registra un pago.

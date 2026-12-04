@@ -11,6 +11,7 @@ import {
   findDevServerErrors,
   isBrowserConsoleIssue,
   isNextInsight,
+  notFoundDocumentError,
   stripAnsi,
 } from "../dev/helpers/dev-log";
 
@@ -100,50 +101,133 @@ describe("isBrowserConsoleIssue / isNextInsight (consola del navegador)", () => 
 });
 
 // Regresión H12 (issue #7): lista cerrada de console.error esperados, sin relajar la
-// detección (todo console.error no listado sigue siendo un fallo).
-describe("isBrowserConsoleIssue: lista cerrada de excepciones (H12)", () => {
-  const NOISE = [/^Ruido legítimo comprobado: recurso opcional no disponible$/];
+// detección (todo console.error no listado sigue siendo un fallo). Desde la issue #23 cada
+// entrada exige además la URL de origen del mensaje.
+describe("isBrowserConsoleIssue: lista cerrada de excepciones (H12, issue #23)", () => {
+  const NOISE = [
+    {
+      message: /^Ruido legítimo comprobado: recurso opcional no disponible$/,
+      url: /^http:\/\/localhost:3100\/ruta-concreta$/,
+      reason: "prueba",
+    },
+  ];
+  const NOISE_TEXT = "Ruido legítimo comprobado: recurso opcional no disponible";
+  const NOISE_URL = "http://localhost:3100/ruta-concreta";
 
-  it("la lista por defecto está vacía: ningún console.error se excusa hoy", () => {
-    expect(EXPECTED_BROWSER_CONSOLE_ERRORS).toEqual([]);
-    expect(isBrowserConsoleIssue("error", "Failed to load resource: the server responded with a status of 404")).toBe(
-      true,
-    );
+  it("un console.error que coincide exactamente con el texto y la URL de una entrada no cuenta", () => {
+    expect(isBrowserConsoleIssue("error", NOISE_TEXT, NOISE_URL, NOISE)).toBe(false);
   });
 
-  it("un console.error que coincide exactamente con una entrada de la lista no cuenta", () => {
-    expect(isBrowserConsoleIssue("error", "Ruido legítimo comprobado: recurso opcional no disponible", NOISE)).toBe(
-      false,
-    );
+  it("el mismo texto con otra URL de origen, o sin URL, sigue contando", () => {
+    expect(isBrowserConsoleIssue("error", NOISE_TEXT, "http://localhost:3100/otra-ruta", NOISE)).toBe(true);
+    expect(isBrowserConsoleIssue("error", NOISE_TEXT, "http://localhost:3100/ruta-concreta?x=1", NOISE)).toBe(true);
+    expect(isBrowserConsoleIssue("error", NOISE_TEXT, "", NOISE)).toBe(true);
+    expect(isBrowserConsoleIssue("error", NOISE_TEXT, undefined, NOISE)).toBe(true);
   });
 
   it("cualquier console.error no listado sigue contando, aunque se parezca a una entrada", () => {
-    expect(isBrowserConsoleIssue("error", "Failed to load resource", NOISE)).toBe(true);
-    expect(
-      isBrowserConsoleIssue("error", "Ruido legítimo comprobado: recurso opcional no disponible y algo más", NOISE),
-    ).toBe(true);
-    expect(
-      isBrowserConsoleIssue("error", "Antes. Ruido legítimo comprobado: recurso opcional no disponible", NOISE),
-    ).toBe(true);
+    expect(isBrowserConsoleIssue("error", "Failed to load resource", NOISE_URL, NOISE)).toBe(true);
+    expect(isBrowserConsoleIssue("error", `${NOISE_TEXT} y algo más`, NOISE_URL, NOISE)).toBe(true);
+    expect(isBrowserConsoleIssue("error", `Antes. ${NOISE_TEXT}`, NOISE_URL, NOISE)).toBe(true);
   });
 
   it("la lista nunca excusa un insight de Next.js", () => {
-    const insightNoise = [/blocking-prerender-dynamic/];
+    const insightNoise = [{ message: /blocking-prerender-dynamic/, url: /.*/, reason: "prueba" }];
 
     expect(
       isBrowserConsoleIssue(
         "error",
         "Learn more: https://nextjs.org/docs/messages/blocking-prerender-dynamic",
+        NOISE_URL,
         insightNoise,
       ),
     ).toBe(true);
-    expect(isBrowserConsoleIssue("warning", "Error Type: Instant", insightNoise)).toBe(true);
+    expect(isBrowserConsoleIssue("warning", "Error Type: Instant", NOISE_URL, insightNoise)).toBe(true);
   });
 
   it("la lista solo afecta a console.error: los demás tipos sin insight no cuentan", () => {
-    expect(isBrowserConsoleIssue("warning", "Ruido legítimo comprobado: recurso opcional no disponible", NOISE)).toBe(
-      false,
-    );
+    expect(isBrowserConsoleIssue("warning", NOISE_TEXT, "", NOISE)).toBe(false);
+  });
+});
+
+// Issue #23 (H2 de la iteración 1): ningún 404 se excusa de forma global; el del documento de
+// una página «no encontrado» solo para la URL exacta que un test visita a propósito.
+describe("404 del documento de una página «no encontrado» (issue #23)", () => {
+  const DOCUMENT_404 = "Failed to load resource: the server responded with a status of 404 (Not Found)";
+  const UUID = "00000000-0000-4000-8000-000000000000";
+  const DETAIL = `http://localhost:3100/subscriptions/${UUID}`;
+
+  it("la lista global está vacía: sin excepción del test, el 404 de un documento cuenta", () => {
+    expect(EXPECTED_BROWSER_CONSOLE_ERRORS).toEqual([]);
+    expect(isBrowserConsoleIssue("error", DOCUMENT_404, DETAIL)).toBe(true);
+    expect(isBrowserConsoleIssue("error", DOCUMENT_404, "http://localhost:3100/ruta-que-no-existe")).toBe(true);
+  });
+
+  it.each([DETAIL, `http://localhost:3100/payments/${UUID}`, "http://localhost:3100/ruta-que-no-existe"])(
+    "con la excepción de %s, solo se excusa el 404 de ese documento",
+    (url) => {
+      expect(isBrowserConsoleIssue("error", DOCUMENT_404, url, [notFoundDocumentError(url)])).toBe(false);
+    },
+  );
+
+  it.each([
+    "",
+    `http://localhost:3100/subscriptions/${UUID.replace(/0$/, "1")}`,
+    "http://localhost:3100/subscriptions",
+    `http://localhost:3100/subscriptions/${UUID}?_rsc=abc`,
+    `http://localhost:3100/subscriptions/${UUID}/extra`,
+    `http://localhost:3101/subscriptions/${UUID}`,
+    "http://localhost:3100/favicon.ico",
+    "http://localhost:3100/_next/static/chunks/app.js",
+  ])("la excepción de un detalle no excusa el mismo 404 con otro origen: «%s»", (url) => {
+    expect(isBrowserConsoleIssue("error", DOCUMENT_404, url, [notFoundDocumentError(DETAIL)])).toBe(true);
+  });
+
+  it("no excusa otros estados, otros mensajes, el aviso de React del script ni un insight", () => {
+    const expected = [notFoundDocumentError(DETAIL)];
+
+    expect(
+      isBrowserConsoleIssue(
+        "error",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        DETAIL,
+        expected,
+      ),
+    ).toBe(true);
+    expect(
+      isBrowserConsoleIssue(
+        "error",
+        "Failed to load resource: the server responded with a status of 404",
+        DETAIL,
+        expected,
+      ),
+    ).toBe(true);
+    expect(
+      isBrowserConsoleIssue(
+        "error",
+        "Encountered a script tag while rendering React component. Scripts inside React components are never executed when rendering on the client.",
+        DETAIL,
+        expected,
+      ),
+    ).toBe(true);
+    expect(isBrowserConsoleIssue("warning", "Error Type: Instant", DETAIL, expected)).toBe(true);
+  });
+
+  it("la URL se toma literal (los caracteres especiales no actúan como expresión regular)", () => {
+    const url = "http://localhost:3100/payments/a.b";
+    const expected = [notFoundDocumentError(url)];
+
+    expect(isBrowserConsoleIssue("error", DOCUMENT_404, url, expected)).toBe(false);
+    expect(isBrowserConsoleIssue("error", DOCUMENT_404, "http://localhost:3100/payments/aXb", expected)).toBe(true);
+  });
+
+  it("rechaza una URL con query o fragmento y explica el motivo", () => {
+    expect(() => notFoundDocumentError(`${DETAIL}?x=1`)).toThrow(/query ni fragmento/);
+    expect(() => notFoundDocumentError(`${DETAIL}#a`)).toThrow(/query ni fragmento/);
+  });
+
+  it("cada excepción se justifica con la issue", () => {
+    expect(notFoundDocumentError(DETAIL).reason).toMatch(/issue #23/);
   });
 });
 
