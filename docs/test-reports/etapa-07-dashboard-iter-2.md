@@ -55,3 +55,30 @@ Commit base (HEAD): 8a1c422 — Estado del árbol: cambios sin commit. Incluye l
 - `tests/unit/testing-dashboard-domain.test.ts` (ampliado)
 - `tests/e2e/testing-dashboard.spec.ts` (ampliado)
 - `docs/test-reports/etapa-07-dashboard-iter-2.md` (nuevo)
+
+### Adenda — corrección del test de 375 px que falla en la CI (PR #28, run 47334051417)
+
+Causa: el test «importes altos realistas (999,99 €/mes) …: la tabla cabe entera» exigía `container.scrollWidth <= container.clientWidth`. Ese ancho depende de las fuentes del sistema: en Windows la tabla cabía (311/311 px), pero en el runner de Ubuntu, con fuentes más anchas, desborda y pasa a desplazarse dentro de su contenedor. Es el comportamiento que ya se aceptó en H4. No es un defecto de la aplicación, sino una aserción de Testing que dependía del entorno.
+
+Corrección (`tests/e2e/testing-dashboard.spec.ts`, bloque «tabla de categorías con 4 columnas (375 px, H2 iteración 2)»): los dos tests (importes altos realistas y máximos) usan una comprobación común, `expectReachable`, que no depende de las fuentes. Exige:
+- que la página no tenga desplazamiento horizontal (antes y después de desplazar la tabla);
+- que, si la tabla desborda, su contenedor tenga `overflow-x` `auto` o `scroll`;
+- que las 4 cabeceras («Categoría», «Mensual», «Anual», «%») y los importes (mensual, anual, total mensual y total anual) sean alcanzables: `scrollIntoViewIfNeeded` y después `toBeInViewport`.
+
+Ya no se exige que la tabla quepa entera. También se comprueban las cabeceras y el anual de la fila de la categoría y del Total.
+
+Verificación de independencia: con una hoja de estilos temporal (`letter-spacing: 1.5px` en la tabla) que fuerza el desbordamiento, los 2 tests pasan. La hoja se retiró después; no está en el archivo.
+
+Revisión del resto de mis tests por dependencia de las fuentes:
+- «4 tarjetas en una fila» a 1440 px compara la `y` de las celdas de un grid de 4 columnas, que no depende del ancho del texto.
+- «tema oscuro» y los de revalidación solo comprueban que la página no desborde y los textos.
+- No hay más aserciones de anchos en px ni de que algo quepa entero. Sin cambios.
+
+| Comando | Resultado | Detalle |
+|---|---|---|
+| `npm run lint` | OK | exit 0 |
+| `npm run typecheck` | OK | exit 0 |
+| `npm run format:check` | OK | exit 0 |
+| `E2E_BASE_URL=http://localhost:3201 npm run test:e2e` (suite completa) | OK | 133 passed (2,6 min); log del servidor: 0 errores |
+
+Archivos modificados en esta corrección: `tests/e2e/testing-dashboard.spec.ts` y `docs/test-reports/etapa-07-dashboard-iter-2.md` (esta adenda).

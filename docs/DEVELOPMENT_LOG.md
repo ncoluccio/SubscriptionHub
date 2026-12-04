@@ -463,3 +463,11 @@ Resultado: PASS (H4 menor sin acción: con importes cercanos al máximo, la tabl
 Comandos: verificaciones Git → OK (`main` = `04cda6f`); secretos → ninguno; lint/typecheck/format:check → OK; `npm run test` → 1538 passed; `test:coverage` → 100 % líneas; `db reset` → OK; `test:db` → 111 PASS; `test:integration` → 364 passed; `test:e2e` (3201) → 133 passed, log 0 errores; `test:dev` (3100) → 9 passed, 0 errores/insights; `build` → OK.
 Informe: docs/test-reports/etapa-07-dashboard-iter-2.md
 Notas: regresión añadida para fracciones de `created_at` de distinta longitud y 2 E2E de la tabla a 375 px. Verificación del Orchestrator: comparación de hashes → Testing solo modificó sus tests y añadió su informe.
+
+### 2026-12-04 · Orchestrator · Integración de `feature/07-dashboard` (PR #28)
+Comandos: verificación de rutas de Testing (hashes) → OK; `git diff --cached` → sin secretos ni `.env*`; ROADMAP etapa 7 → «Completada»; commit `b5ffa57` «feat: dashboard y estadísticas (etapa 7)» (`Closes #27`); `git push -u origin feature/07-dashboard` → OK; PR #28 → `develop`; CI run 47334051417 sobre `b5ffa57` → failure solo en E2E: 132 passed y 1 fallo en `tests/e2e/testing-dashboard.spec.ts:284` (la aserción «la tabla por categoría cabe entera a 375 px» depende de las métricas de fuente: en Ubuntu la tabla desborda y se desplaza dentro de su contenedor, comportamiento aceptado en H4); quality ✓; integración ✓; log del servidor E2E 0 errores, 20 avisos esperados.
+
+### 2026-12-04 · Etapa 7 · Tarea 7.1 · Testing · Corrección del test frágil en CI · Rama `feature/07-dashboard`
+Resultado: corregido (solo tests de Testing y adenda del informe).
+Comandos: lint/typecheck/format:check → OK; `test:e2e` (3201, suite completa) → 133 passed, log 0 errores.
+Notas: los 2 tests de 375 px usan `expectReachable` (sin scroll horizontal de la página, contenedor `overflow-x` auto/scroll si desborda, cabeceras e importes alcanzables con `scrollIntoViewIfNeeded`); independencia de fuente comprobada forzando el desbordamiento con `letter-spacing` temporal. Adenda en docs/test-reports/etapa-07-dashboard-iter-2.md.

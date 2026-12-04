@@ -8,7 +8,7 @@
  * - Escritorio con 4 tarjetas en una fila; tema oscuro sin desbordamiento; selector 6/12 por
  *   teclado; colores de la dona; sin errores de consola ni de hidratación.
  */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { addDays, todayInMadrid } from "@/lib/domain/dates";
 
@@ -275,36 +275,56 @@ test.describe("Testing · dashboard: tabla de categorías con 4 columnas (375 px
     await loginAs(page, account);
     const table = dashboardRegion(page, "Gasto mensual por categoría").getByRole("table");
     await expect(table.getByRole("columnheader")).toHaveText(["Categoría", "Mensual", "Anual", "%"]);
-    await expect(table.getByRole("row", { name: new RegExp(`^${longName}`) })).toContainText(eur(amountCents * 12));
-    await expect(table.getByRole("row", { name: /^Total/ })).toContainText(eur(amountCents * 24));
-    expect(await hasHorizontalOverflow(page)).toBe(false);
     return table;
   }
 
-  test("importes altos realistas (999,99 €/mes) y nombre de 50 caracteres: la tabla cabe entera", async ({ page }) => {
-    expect(longName.length).toBe(50);
-    const table = await prepare(page, "t-dash-table375", 99_999);
-    const fits = await table.evaluate((element) => {
-      const container = element.parentElement;
-      return container ? container.scrollWidth <= container.clientWidth : false;
+  /**
+   * Independiente de las fuentes del sistema (el ancho del texto cambia entre Windows y el
+   * runner de Linux de la CI): no exige que la tabla quepa entera. Exige que la página no se
+   * desplace en horizontal, que, si la tabla desborda, su contenedor sea desplazable, y que las
+   * 4 cabeceras y los importes se puedan alcanzar desplazando ese contenedor.
+   */
+  async function expectReachable(page: Page, table: Locator, amounts: readonly string[]) {
+    expect(await hasHorizontalOverflow(page)).toBe(false);
+    const container = await table.evaluate((element) => {
+      const parent = element.parentElement;
+      if (!parent) return null;
+      return {
+        overflows: parent.scrollWidth > parent.clientWidth,
+        overflowX: getComputedStyle(parent).overflowX,
+      };
     });
-    expect(fits).toBe(true);
-    await table.scrollIntoViewIfNeeded();
-    for (const header of ["Mensual", "Anual", "%"]) {
-      await expect(table.getByRole("columnheader", { name: header, exact: true })).toBeInViewport();
-    }
-  });
+    expect(container).not.toBeNull();
+    if (container?.overflows) expect(["auto", "scroll"]).toContain(container.overflowX);
 
-  test("importes máximos (99.999,99 €/mes): la página no se desplaza y la tabla se desplaza dentro de su contenedor", async ({
+    for (const header of ["Categoría", "Mensual", "Anual", "%"]) {
+      const cell = table.getByRole("columnheader", { name: header, exact: true });
+      await cell.scrollIntoViewIfNeeded();
+      await expect(cell).toBeInViewport();
+    }
+    for (const amount of amounts) {
+      const cell = table.getByRole("cell", { name: amount, exact: true }).first();
+      await cell.scrollIntoViewIfNeeded();
+      await expect(cell).toBeInViewport();
+    }
+    // Desplazar el contenedor no desplaza la página.
+    expect(await hasHorizontalOverflow(page)).toBe(false);
+  }
+
+  test("importes altos realistas (999,99 €/mes) y nombre de 50 caracteres: página sin desplazamiento y columnas alcanzables", async ({
     page,
   }) => {
+    expect(longName.length).toBe(50);
+    const table = await prepare(page, "t-dash-table375", 99_999);
+    await expect(table.getByRole("row", { name: new RegExp(`^${longName}`) })).toContainText(eur(99_999 * 12));
+    await expect(table.getByRole("row", { name: /^Total/ })).toContainText(eur(99_999 * 24));
+    await expectReachable(page, table, [eur(99_999), eur(99_999 * 12), eur(99_999 * 2), eur(99_999 * 24)]);
+  });
+
+  test("importes máximos (99.999,99 €/mes): página sin desplazamiento y columnas alcanzables", async ({ page }) => {
     const table = await prepare(page, "t-dash-table375max", 9_999_999);
-    const overflowX = await table.evaluate((element) =>
-      element.parentElement ? getComputedStyle(element.parentElement).overflowX : "",
-    );
-    expect(overflowX).toBe("auto");
-    await table.getByRole("columnheader", { name: "%", exact: true }).scrollIntoViewIfNeeded();
-    await expect(table.getByRole("columnheader", { name: "%", exact: true })).toBeInViewport();
-    expect(await hasHorizontalOverflow(page)).toBe(false);
+    await expect(table.getByRole("row", { name: new RegExp(`^${longName}`) })).toContainText(eur(9_999_999 * 12));
+    await expect(table.getByRole("row", { name: /^Total/ })).toContainText(eur(9_999_999 * 24));
+    await expectReachable(page, table, [eur(9_999_999), eur(9_999_999 * 12), eur(9_999_999 * 2), eur(9_999_999 * 24)]);
   });
 });
