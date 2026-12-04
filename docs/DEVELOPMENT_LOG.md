@@ -403,3 +403,34 @@ Notas: Testing usó una sonda temporal (`testing-fetch-all-probe.test.ts`) y la 
 
 ### 2026-12-03 · Orchestrator · Integración de `feature/06-payments` (PR #25)
 Comandos: issues #23 (avisos de `notFound()` en `next dev`, H2) y #24 (paginación de `fetchAllRows` ante escrituras concurrentes, H7) creadas; ROADMAP etapa 6 actualizado (criterios según D17/D18 y estado «Completada»); verificación de rutas de Testing (hashes) → OK; `git diff --cached` → sin secretos ni `.env*`; commit `37da95e` «feat: registro e historial de pagos (etapa 6)» (`Closes #22`); `git push -u origin feature/06-payments` → OK; PR #25 → `develop`; CI run 47225563753 sobre `37da95e` → success (quality ✓; integración ✓ con pgTAP PASS; E2E ✓: 106 passed, log del servidor 0 errores, 20 avisos esperados; `test:dev` ✓: 5 passed, log de `next dev` 0 errores/insights; 0 claves ni contraseñas en los logs). Esta entrada se añade a la rama antes del merge; el merge del PR #25 cierra la issue #22 a mano. `main` sigue en `04cda6f`.
+
+### 2026-12-04 · Orchestrator · Integración de `feature/06-payments` (PR #25, merge)
+Comandos: CI run 47226546153 sobre `50455a0` (con la entrada del log) → success; `gh pr merge 25 --merge` → `2c90832`; issue #22 cerrada a mano. Abiertas: #23 y #24 (menores); `main` = `04cda6f`.
+
+### 2026-12-04 · Orchestrator · Rama `fix/dev-notfound-and-pagination` (issues #23 y #24)
+Comandos: `git switch -c fix/dev-notfound-and-pagination develop` → OK (base `2c90832`), a petición del usuario para resolver #23 y #24. Ambas se tratan en una sola rama y un solo PR porque son menores e independientes (tareas F.4 y F.5).
+
+### 2026-12-04 · Hallazgos menores · Tareas F.4 y F.5 · Develop · Iteración 1 · Rama `fix/dev-notfound-and-pagination`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: lint/typecheck/format:check → OK; `npm run test` → 48 archivos, 1254 passed; `test:coverage` → exit 0 (`fetch-all.ts` 100 % líneas); `test:integration` → 15 archivos, 341 passed; `test:e2e` (3201) → 106 passed, log 0 errores; `DEV_CHECK_PORT=3150 npm run test:dev` → 6 passed, log 0 errores/insights; `build` → OK.
+Notas: #23 — dos causas: (a) aviso «Encountered a script tag…» del script de `next-themes` cuando Next pinta en el cliente el documento de error de dev (`createRoot`), corregido con `scriptProps={{ type: "text/plain" }}` solo en el cliente (`theme-provider.tsx`; refs. next-themes #385/#397); (b) el «Failed to load resource 404» es el estado HTTP del propio documento not-found en `next dev`, tratado como excepción acotada; páginas not-found añadidas al recorrido de `test:dev`. #24 — `fetchAllRows` pasa a keyset (`keysetFilter`) con deduplicación por `id`, en pagos, suscripciones y categorías; test de integración que reproduce el duplicado con `.range()` y lo descarta con keyset.
+
+### 2026-12-04 · Hallazgos menores · Tareas F.4 y F.5 · Testing · Iteración 1 · Rama `fix/dev-notfound-and-pagination`
+Resultado: PASS (menores: H1 el 404 global no se recorría en `test:dev`; H2 la excepción del 404 del documento era global; H3 `count: "exact"` en cada página, sin acción; H4 cambios de Develop en TESTING_GUIDELINES, aceptado).
+Comandos: verificaciones Git → OK (`main` = `04cda6f`); secretos → ninguno; lint/typecheck/format:check → OK; `npm run test` → 1254 passed; `test:coverage` → OK; `db reset` → OK; `test:db` → 111 PASS; `test:integration` → 16 archivos, 347 passed; `test:e2e` (3201) → 111 passed, log 0 errores; `test:dev` (3100) → 6 passed, 0 errores/insights; `build` → OK.
+Informe: docs/test-reports/issues-23-24-iter-1.md
+Notas: tests añadidos por Testing: `tests/integration/testing-fetch-all-keyset-adversarial.test.ts` (6, 15 nombres hostiles contra el filtro keyset) y `tests/e2e/testing-theme-script.spec.ts` (5, script del tema ejecutable en SSR y sin parpadeo con JS bloqueado); comentario actualizado en `testing-payments.spec.ts`. Decisión del Orchestrator: corregir H1 y H2 en una iteración 2 para cerrar #23 sin huecos. Verificación del Orchestrator: comparación de hashes → Testing solo modificó sus archivos y añadió su informe.
+
+### 2026-12-04 · Hallazgos menores · Tareas F.4 y F.5 · Develop · Iteración 2 · Rama `fix/dev-notfound-and-pagination`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: lint/typecheck/format:check → OK; `npm run test` → 1257 passed; `test:coverage` → exit 0; `test:integration` → 16 archivos, 347 passed; `test:e2e` (3201) → 111 passed, log 0 errores; `test:dev` (3100) → 8 passed, 0 errores/insights; `build` → OK.
+Notas: H1 — recorrido del 404 global en carga directa (`/ruta-que-no-existe` con y sin sesión, `/subscriptions/x/y`; HTTP 404, «404» y `noindex`); la navegación cliente queda fuera (su carga `?_rsc=` también da 404 y no se excusa; documentado en §11.8). H2 — `EXPECTED_BROWSER_CONSOLE_ERRORS` vuelve a estar vacía; `notFoundDocumentError(url)` por URL exacta, activada solo con `expectNotFoundDocument` del fixture `consoleWatch` en los tests not-found; test estricto que demuestra que sin ella el 404 cuenta como fallo.
+
+### 2026-12-04 · Hallazgos menores · Tareas F.4 y F.5 · Testing · Iteración 2 · Rama `fix/dev-notfound-and-pagination`
+Resultado: PASS (menores sin acción: H5 omisión aceptable de la navegación cliente al 404 global; H6 las excepciones de `expectNotFoundDocument` se acumulan dentro de un mismo test, riesgo mínimo).
+Comandos: verificaciones Git → OK (`main` = `04cda6f`); secretos → ninguno; lint/typecheck/format:check → OK; `npm run test` → 1257 passed; `test:coverage` → 99,86 % líneas; `db reset` → OK; `test:db` → 111 PASS; `test:integration` → 347 passed; `test:e2e` (3201) → 111 passed, log 0 errores; `test:dev` (3100) → 8 passed, 0 errores/insights; `build` → OK.
+Informe: docs/test-reports/issues-23-24-iter-2.md
+Notas: verificación del Orchestrator: comparación de hashes → Testing solo añadió su informe.
+
+### 2026-12-04 · Orchestrator · Integración de `fix/dev-notfound-and-pagination` (PR #26)
+Comandos: verificación de rutas de Testing (hashes) → OK; `git diff --cached` → sin secretos ni `.env*`; ROADMAP: #23 y #24 marcados como resueltos; commit `17c65ef` (`Closes #23`, `Closes #24`); `git push -u origin fix/dev-notfound-and-pagination` → OK; PR #26 → `develop`; CI run 47309531048 sobre `17c65ef`, intento 1 → failure solo en `integration` por infraestructura del runner (`supabase start`: «failed to bind host port 0.0.0.0:54324/tcp: address already in use» al arrancar Mailpit; ningún test llegó a ejecutarse); quality ✓; E2E ✓: 111 passed, log del servidor 0 errores, 17 avisos esperados; `test:dev` ✓: 8 passed, log de `next dev` 0 errores/insights; 0 claves ni contraseñas en los logs. `gh run rerun 47309531048 --failed` → intento 2 → success (integración ✓ con pgTAP PASS). Esta entrada se añade a la rama antes del merge; el merge del PR #26 cierra #23 y #24 a mano.

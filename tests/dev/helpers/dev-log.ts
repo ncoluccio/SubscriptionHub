@@ -66,28 +66,72 @@ export function findDevServerErrors(rawLog: string): string[] {
     .filter((line) => errors.has(line) || isNextInsight(line));
 }
 
+/** `console.error` esperado: texto exacto y URL de origen en la que se admite. */
+export interface ExpectedConsoleError {
+  /** Expresión anclada al texto exacto del mensaje. */
+  message: RegExp;
+  /** Expresión anclada a la URL de origen del mensaje (solo se excusa ahí). */
+  url: RegExp;
+  /** Por qué no es un fallo de la app (referencia comprobable). */
+  reason: string;
+}
+
 /**
- * `console.error` del navegador esperados que no son fallos de la app (H12, issue #7).
- * Lista cerrada y explícita, con el mismo diseño que `EXPECTED_WARNINGS` de
- * `tests/e2e/helpers/server-log.ts`: cada entrada es una expresión anclada al texto
- * exacto del mensaje y se justifica aquí. Hoy está **vacía**: ningún recorrido de
- * `dev-validation.spec.ts` produce ruido legítimo (p. ej. un «Failed to load resource»
- * sigue siendo un fallo). Solo se añade una entrada cuando un mensaje concreto sea ruido
- * comprobado y no un síntoma de un error de la app.
+ * `console.error` del navegador esperados en TODO el recorrido (H12, issue #7). Lista cerrada
+ * y explícita, con el mismo diseño que `EXPECTED_WARNINGS` de `tests/e2e/helpers/server-log.ts`:
+ * cada entrada exige el texto exacto del mensaje (expresión anclada) Y la URL de origen, y se
+ * justifica aquí. Hoy está **vacía**: ningún mensaje se excusa de forma global. El 404 del
+ * documento de las páginas «no encontrado» solo se admite en los tests que las visitan a
+ * propósito y para la URL exacta visitada (`notFoundDocumentError`, issue #23).
  */
-export const EXPECTED_BROWSER_CONSOLE_ERRORS: readonly RegExp[] = [];
+export const EXPECTED_BROWSER_CONSOLE_ERRORS: readonly ExpectedConsoleError[] = [];
+
+/** Texto exacto con el que Chrome registra un documento que responde 404. */
+const DOCUMENT_404_MESSAGE = /^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/;
+
+/** Expresión anclada que solo coincide con `text` literal. */
+function exactly(text: string): RegExp {
+  return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`);
+}
+
+/**
+ * Excepción del 404 del documento para UNA página «no encontrado» visitada a propósito
+ * (issue #23). En `next dev` no hay shell prerenderizado: el `notFound()` (de un detalle o de
+ * una ruta inexistente) llega antes de enviar la respuesta y Next responde con su documento de
+ * recuperación (`<html id="__next_error__">`, `getErrorRSCPayload` en
+ * `next/dist/server/app-render/app-render.js`) y el estado correcto, HTTP 404. Chrome registra
+ * todo documento 4xx en la consola («Failed to load resource»), con la URL de la propia página
+ * como origen. En producción los detalles responden 200 + `noindex` (ARCHITECTURE §11.8).
+ *
+ * Solo coincide con esa URL exacta (sin query ni fragmento): el 404 de cualquier otro recurso
+ * o de otra página (p. ej. el detalle de una id válida) sigue siendo un fallo. La activa el
+ * fixture `consoleWatch.expectNotFoundDocument(path)` de `dev-validation.spec.ts`.
+ */
+export function notFoundDocumentError(pageUrl: string): ExpectedConsoleError {
+  const url = new URL(pageUrl);
+  if (url.search || url.hash)
+    throw new Error(`La URL de una página «no encontrado» no lleva query ni fragmento: ${pageUrl}`);
+  return {
+    message: DOCUMENT_404_MESSAGE,
+    url: exactly(url.href),
+    reason: `Documento HTTP 404 de la página «no encontrado» ${url.pathname} en next dev (issue #23)`,
+  };
+}
 
 /**
  * ¿Un mensaje de la consola del navegador indica un problema? Todo `console.error` (Next
  * envía ahí los errores del overlay de desarrollo, incluida la validación «Instant») salvo
- * los de la lista cerrada `expected`, y cualquier mensaje con un insight de Next.js, sea
- * del tipo que sea (la lista nunca excusa un insight).
+ * los de la lista cerrada `expected` (texto exacto y URL de origen), y cualquier mensaje con
+ * un insight de Next.js, sea del tipo que sea (la lista nunca excusa un insight). `url` es la
+ * URL de origen del mensaje (`ConsoleMessage.location().url` en Playwright); sin ella no se
+ * excusa nada.
  */
 export function isBrowserConsoleIssue(
   type: string,
   text: string,
-  expected: readonly RegExp[] = EXPECTED_BROWSER_CONSOLE_ERRORS,
+  url = "",
+  expected: readonly ExpectedConsoleError[] = EXPECTED_BROWSER_CONSOLE_ERRORS,
 ): boolean {
   if (isNextInsight(text)) return true;
-  return type === "error" && !expected.some((pattern) => pattern.test(text));
+  return type === "error" && !expected.some((entry) => entry.message.test(text) && entry.url.test(url));
 }

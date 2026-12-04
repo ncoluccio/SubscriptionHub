@@ -132,7 +132,7 @@ Decisiones de la etapa (detalle en ARCHITECTURE §11): «Sin categoría» es una
 
 **Objetivo**: registro manual e historial (RF-04, RN-10).
 
-**Rama**: `feature/06-payments` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates). Issue de GitHub: #22. Hallazgos menores pendientes: #23 (avisos de `notFound()` en `next dev`, preexistente) y #24 (paginación de `fetchAllRows` ante escrituras concurrentes).
+**Rama**: `feature/06-payments` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates). Issue de GitHub: #22. Hallazgos menores #23 (avisos de `notFound()` en `next dev`) y #24 (paginación de `fetchAllRows` ante escrituras concurrentes) resueltos en `fix/dev-notfound-and-pagination`.
 
 Criterios de aceptación:
 - [x] Privilegios mínimos en `payments` (sustituye al patrón de columnas de la issue #12, D17/D18): `authenticated` solo tiene `SELECT`; la única escritura es la función `public.register_subscription_payment` (`SECURITY DEFINER`, `search_path` vacío, `EXECUTE` solo para `authenticated`), con pgTAP y tests de integración.
