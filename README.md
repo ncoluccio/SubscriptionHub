@@ -2,7 +2,7 @@
 
 Aplicación web para gestionar suscripciones personales y gastos recurrentes: gasto mensual y anual, próximas renovaciones, categorías e historial de pagos. En español y en EUR.
 
-> Estado: **Etapa 4 — categorías**. Base de datos con RLS, autenticación completa y gestión de categorías; suscripciones, pagos y dashboard llegan en las etapas 5–7. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
+> Estado: **Etapa 7 — dashboard**. Base de datos con RLS, autenticación completa, categorías, suscripciones, pagos y dashboard. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
 
 - URL de producción: _pendiente (etapa 10)_
 
@@ -151,6 +151,18 @@ Probar los pagos a mano (con `.env.local` apuntando al Supabase local y `npx sup
 4. "ChatGPT Plus" (pausada) y "HBO Max" (cancelada) no ofrecen "Registrar pago"; "Ver historial" de HBO Max muestra su pago histórico.
 5. En "Historial de pagos" → "Registrar pago": el selector solo muestra suscripciones activas. "Ver detalle" de un pago abre `/payments/<id>`; un id inventado (o un pago de `bruno@example.test`) muestra "Pago no encontrado".
 6. Conflicto: abrir "Registrar pago" de una suscripción en dos pestañas y confirmar en ambas: la segunda avisa de que la renovación ya se registró, no duplica el pago y actualiza los datos.
+
+### Dashboard (etapa 7)
+
+`/dashboard` resume la cuenta: indicadores **estimados** (gasto mensual y anual de las suscripciones activas, RN-04) y **registrados** (pagado este mes y este año), próximas renovaciones (0–30 días, máximo 5 y el total), renovaciones vencidas con «Registrar pago», gasto mensual por categoría (gráfico de anillo y tabla), evolución de pagos registrados (6 o 12 meses), suscripciones por estado, últimos 5 pagos y acciones rápidas. Todo se calcula con una lectura en paralelo y lógica de dominio pura; detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §13.
+
+Probar el dashboard a mano (con `.env.local` apuntando al Supabase local y `npx supabase db reset` reciente; las cifras son las del seed a 4/12/2026 y dependen de la fecha de hoy):
+
+1. Iniciar sesión con `ana@example.test` / `subscriptionhub-demo`: saludo «Hola, ana.», fecha de hoy y botón «+ Suscripción». Gasto mensual estimado 66,31 € y anual 795,76 € (6 activas de 8); pagado este mes 0,00 € (0 pagos) y este año 297,95 €.
+2. «Próximas renovaciones»: Netflix (15/12) y Spotify Premium (31/12). «Suscripciones por estado»: 6 activas, 1 pausada y 1 cancelada. «Gasto mensual por categoría»: la tabla suma el total mensual; «Sin categoría» incluye «Periódico digital».
+3. «Evolución de pagos registrados»: alternar «6 meses» / «12 meses»; la barra del mes en curso aparece resaltada. Los «Últimos pagos» enlazan a la suscripción y al detalle del pago.
+4. Crear, editar, pausar o cancelar una suscripción, o registrar un pago, y volver al dashboard: los indicadores se actualizan. Si una suscripción activa tiene la renovación en el pasado, aparece en «Renovaciones vencidas» con «Registrar pago».
+5. Una cuenta nueva muestra el estado vacío «Todavía no tienes suscripciones» con indicadores a cero. Los datos de `bruno@example.test` nunca aparecen en el dashboard de Ana.
 
 ## Scripts
 

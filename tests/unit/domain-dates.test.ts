@@ -7,6 +7,7 @@ import {
   daysBetween,
   daysInMonth,
   formatDate,
+  formatLongDate,
   isIsoDate,
   monthsBetween,
   parseIsoDate,
@@ -150,4 +151,23 @@ describe("independencia de la zona horaria del proceso", () => {
       expect(formatDate("2026-10-25")).toBe("25/10/2026");
     },
   );
+});
+
+describe("formatLongDate (etapa 7)", () => {
+  it("formatea la fecha en formato largo en español", () => {
+    expect(formatLongDate("2026-12-04")).toBe("viernes, 4 de diciembre de 2026");
+    expect(formatLongDate("2028-02-29")).toBe("martes, 29 de febrero de 2028");
+    expect(formatLongDate("2027-01-01")).toBe("viernes, 1 de enero de 2027");
+  });
+
+  it("no depende de la zona horaria del proceso", () => {
+    process.env.TZ = "Pacific/Kiritimati";
+    expect(formatLongDate("2026-12-04")).toBe("viernes, 4 de diciembre de 2026");
+    process.env.TZ = "Pacific/Pago_Pago";
+    expect(formatLongDate("2026-12-04")).toBe("viernes, 4 de diciembre de 2026");
+  });
+
+  it("rechaza una fecha no válida", () => {
+    expect(() => formatLongDate("2026-02-30")).toThrow(RangeError);
+  });
 });

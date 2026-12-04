@@ -54,6 +54,8 @@ export interface SubscriptionMutationData {
 }
 
 const CATEGORIES_PATH = "/categories";
+/** El dashboard muestra los estimados, estados, renovaciones y categorías (etapa 7). */
+const DASHBOARD_PATH = "/dashboard";
 
 /** Cliente de servidor y usuario verificado, o `null` si no hay sesión válida. */
 async function getAuthenticatedContext() {
@@ -100,6 +102,7 @@ function revalidateSubscriptions(id: string) {
   revalidatePath(subscriptionPath(id));
   // El número de suscripciones de cada categoría cambia al crear, eliminar o reasignar.
   revalidatePath(CATEGORIES_PATH);
+  revalidatePath(DASHBOARD_PATH);
 }
 
 /** Error de la BD traducido (sin campo asociado). */
@@ -305,6 +308,7 @@ export async function deleteSubscription(input: unknown): Promise<SubscriptionAc
 
   revalidatePath(SUBSCRIPTIONS_PATH);
   revalidatePath(CATEGORIES_PATH);
+  revalidatePath(DASHBOARD_PATH);
   // Desde el detalle: la página de la suscripción eliminada ya no existe.
   if (returnToList) redirect(SUBSCRIPTIONS_PATH);
   return { ok: true, data: { subscription: data, message: `Suscripción «${data.name}» eliminada.` } };

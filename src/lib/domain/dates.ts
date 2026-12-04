@@ -130,6 +130,23 @@ export function todayInMadrid(now: Date = new Date()): IsoDate {
   return toIsoDate({ year: get("year"), month: get("month"), day: get("day") });
 }
 
+const longDateFormatter = new Intl.DateTimeFormat("es-ES", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/**
+ * Fecha en formato largo en español (RF-07.3): «viernes, 4 de diciembre de 2026». Se
+ * formatea el mediodía UTC de esa fecha en UTC, así que no depende de la zona del proceso.
+ */
+export function formatLongDate(value: IsoDate): string {
+  const { year, month, day } = requireDate(value);
+  return longDateFormatter.format(new Date(Date.UTC(year, month - 1, day, 12)));
+}
+
 /** Fecha en formato español `dd/mm/aaaa` (RF-07.3), sin zona horaria. */
 export function formatDate(value: IsoDate): string {
   const { year, month, day } = requireDate(value);

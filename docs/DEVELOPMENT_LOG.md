@@ -441,3 +441,25 @@ Comandos: CI run 47310953474 sobre `65281ce` (con la entrada del log) → succes
 ### 2026-12-04 · Orchestrator · Etapa 7 — preparación
 Comandos: `git status` → limpio; `git fetch` → `develop` = `origin/develop` = `9505fa7` (etapa 6 y fixes #23/#24 integrados); `gh issue list`/`gh pr list` → ninguno abierto; revisión de revalidaciones: `payments/actions.ts` ya revalida `/dashboard`, `subscriptions/actions.ts` y `categories/actions.ts` no (a corregir en la etapa); issue #27 «Etapa 7: dashboard y estadísticas» creada; `git switch -c feature/07-dashboard develop` → OK.
 Notas (decisiones del Orchestrator): agregaciones en TypeScript puro sobre las consultas existentes (sin RPC, vistas ni tablas nuevas: el volumen es personal y `fetchAllRows` garantiza que no se omiten filas); pagos del dashboard limitados al rango necesario (12 meses naturales, que incluyen el año en curso) y una consulta aparte con `limit 5` para los últimos pagos; el selector 6/12 meses es estado de cliente y no altera los indicadores; «próximas renovaciones» = activas con `next_billing_date` entre hoy y hoy+30 (ambos incluidos, RF-05.4) usando solo la fecha pendiente registrada; «vencidas» = activas con `next_billing_date` < hoy.
+
+### 2026-12-04 · Etapa 7 · Tarea 7.1 · Develop · Iteración 1 · Rama `feature/07-dashboard`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: lint/typecheck/format:check → OK; `npm run test` → 1325 passed; `test:coverage` → 100 % líneas; `db reset` → OK; `test:db` → 111 PASS; `test:integration` → 364 passed; `test:e2e` (3201) → 123 passed, log 0 errores; `test:dev` (3100) → 9 passed, 0 errores/insights; `build` → OK.
+Notas: dominio puro `src/lib/domain/dashboard.ts` (resumen, gasto por categoría, serie mensual de pagos, próximas, vencidas, distribución por estado, últimos pagos, `formatPercent`); `src/features/dashboard/` (modelo, 4 consultas en paralelo, componentes con dona y barras Recharts más tablas accesibles, skeleton y error con reintento); `revalidatePath("/dashboard")` añadido en acciones de suscripciones y categorías; ARCHITECTURE §13, notas RF-05 y TESTING_GUIDELINES actualizados.
+
+### 2026-12-04 · Etapa 7 · Tarea 7.1 · Testing · Iteración 1 · Rama `feature/07-dashboard`
+Resultado: FAIL (H1 mayor: `latestPayments` desempataba `created_at` con `Date.parse`, truncando a milisegundos frente a los microsegundos de la BD; H2 menor: faltaba la columna «Anual» en la tabla por categoría (RF-05.5, ARCHITECTURE §13.6); H3 menor: edición de TESTING_GUIDELINES por Develop, aceptada).
+Comandos: verificaciones Git → OK (`main` = `04cda6f`); secretos → ninguno; lint/typecheck/format:check → OK; `npm run test` → 1325 passed con la entrega de Develop, 1536/1537 con la regresión H1 de Testing; `test:coverage` → 100 % líneas; `db reset` → OK; `test:db` → 111 PASS; `test:integration` → 364 passed; `test:e2e` (3201) → 131 passed, log 0 errores; `test:dev` (3100) → 9 passed; `build` → OK.
+Informe: docs/test-reports/etapa-07-dashboard-iter-1.md
+Notas: tests añadidos `tests/unit/testing-dashboard-domain.test.ts` (referencia independiente con 200 escenarios, límites de Madrid, ventanas 30/31 días, seed de Ana) y `tests/e2e/testing-dashboard.spec.ts` (revalidación, conflicto de pago, `<Activity>`, responsive, tema oscuro, selector por teclado). Decisión del Orchestrator: añadir la columna «Anual» (H2). Verificación del Orchestrator: comparación de hashes → Testing solo añadió sus 3 archivos.
+
+### 2026-12-04 · Etapa 7 · Tarea 7.1 · Develop · Iteración 2 · Rama `feature/07-dashboard`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: lint/typecheck/format:check → OK; `npm run test` → 1537 passed (incluida la regresión H1 sin modificar); `test:coverage` → 100 % líneas; `test:integration` → 364 passed; `test:e2e` (3201) → 131 passed, log 0 errores; `test:dev` → 9 passed, 0 errores/insights; `build` → OK. `db reset`/`test:db` no ejecutados (sin cambios SQL).
+Notas: H1 — comparación de `created_at` e `id` como texto, igual que `/payments`; H2 — columna «Anual» en filas y total, con tests unitario y E2E. Verificación del Orchestrator: hashes → Develop solo tocó los 4 archivos declarados.
+
+### 2026-12-04 · Etapa 7 · Tarea 7.1 · Testing · Iteración 2 · Rama `feature/07-dashboard`
+Resultado: PASS (H4 menor sin acción: con importes cercanos al máximo, la tabla por categoría necesita scroll interno de 37 px a 375 px, contenido en su contenedor).
+Comandos: verificaciones Git → OK (`main` = `04cda6f`); secretos → ninguno; lint/typecheck/format:check → OK; `npm run test` → 1538 passed; `test:coverage` → 100 % líneas; `db reset` → OK; `test:db` → 111 PASS; `test:integration` → 364 passed; `test:e2e` (3201) → 133 passed, log 0 errores; `test:dev` (3100) → 9 passed, 0 errores/insights; `build` → OK.
+Informe: docs/test-reports/etapa-07-dashboard-iter-2.md
+Notas: regresión añadida para fracciones de `created_at` de distinta longitud y 2 E2E de la tabla a 375 px. Verificación del Orchestrator: comparación de hashes → Testing solo modificó sus tests y añadió su informe.

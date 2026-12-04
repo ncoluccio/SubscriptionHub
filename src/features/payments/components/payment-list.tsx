@@ -7,7 +7,7 @@ import { UNCATEGORIZED_COLOR } from "@/features/categories/colors";
 import { formatDate } from "@/lib/domain/dates";
 import { formatEUR } from "@/lib/domain/money";
 
-import { paymentPath } from "../filters";
+import { paymentDetailLabel, paymentPath } from "../filters";
 import type { PaymentCategory, PaymentItem } from "../types";
 
 /** Nombre que se muestra para una suscripción sin categoría. */
@@ -23,10 +23,7 @@ export function PaymentCategoryLabel({ category }: { category: PaymentCategory |
   );
 }
 
-/** Nombre accesible del enlace al detalle de un pago. */
-export function paymentDetailLabel(payment: Pick<PaymentItem, "paymentDate" | "subscription">): string {
-  return `Ver detalle del pago de ${payment.subscription.name} del ${formatDate(payment.paymentDate)}`;
-}
+export { paymentDetailLabel };
 
 interface PaymentListProps {
   payments: readonly PaymentItem[];
