@@ -403,3 +403,9 @@ Notas: Testing usó una sonda temporal (`testing-fetch-all-probe.test.ts`) y la 
 
 ### 2026-12-03 · Orchestrator · Integración de `feature/06-payments` (PR #25)
 Comandos: issues #23 (avisos de `notFound()` en `next dev`, H2) y #24 (paginación de `fetchAllRows` ante escrituras concurrentes, H7) creadas; ROADMAP etapa 6 actualizado (criterios según D17/D18 y estado «Completada»); verificación de rutas de Testing (hashes) → OK; `git diff --cached` → sin secretos ni `.env*`; commit `37da95e` «feat: registro e historial de pagos (etapa 6)» (`Closes #22`); `git push -u origin feature/06-payments` → OK; PR #25 → `develop`; CI run 47225563753 sobre `37da95e` → success (quality ✓; integración ✓ con pgTAP PASS; E2E ✓: 106 passed, log del servidor 0 errores, 20 avisos esperados; `test:dev` ✓: 5 passed, log de `next dev` 0 errores/insights; 0 claves ni contraseñas en los logs). Esta entrada se añade a la rama antes del merge; el merge del PR #25 cierra la issue #22 a mano. `main` sigue en `04cda6f`.
+
+### 2026-12-04 · Orchestrator · Integración de `feature/06-payments` (PR #25, merge)
+Comandos: CI run 47226546153 sobre `50455a0` (con la entrada del log) → success; `gh pr merge 25 --merge` → `2c90832`; issue #22 cerrada a mano. Abiertas: #23 y #24 (menores); `main` = `04cda6f`.
+
+### 2026-12-04 · Orchestrator · Rama `fix/dev-notfound-and-pagination` (issues #23 y #24)
+Comandos: `git switch -c fix/dev-notfound-and-pagination develop` → OK (base `2c90832`), a petición del usuario para resolver #23 y #24. Ambas se tratan en una sola rama y un solo PR porque son menores e independientes (tareas F.4 y F.5).
