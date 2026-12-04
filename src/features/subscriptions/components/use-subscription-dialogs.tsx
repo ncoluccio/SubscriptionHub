@@ -15,10 +15,8 @@ import { SubscriptionFormDialog } from "./subscription-form-dialog";
 
 interface UseSubscriptionDialogsOptions {
   categories: readonly CategoryOption[];
-  /** Mensaje de éxito de la última operación (se anuncia en una región `aria-live`). */
+  /** Mensaje de éxito de la operación, con la respuesta real de la Server Action (toast). */
   onMessage: (message: string) => void;
-  /** Se llama al abrir cualquier diálogo (p. ej. para ocultar el mensaje anterior). */
-  onOpen?: () => void;
   /** Desde el detalle: tras eliminar, el servidor redirige al listado. */
   returnToListOnDelete?: boolean;
   /** Elemento que recibe el foco tras eliminar (la tarjeta desaparece). */
@@ -47,7 +45,6 @@ export interface SubscriptionDialogs {
 export function useSubscriptionDialogs({
   categories,
   onMessage,
-  onOpen,
   returnToListOnDelete = false,
   afterDeleteFocus,
   today,
@@ -70,29 +67,24 @@ export function useSubscriptionDialogs({
 
   return {
     openCreate() {
-      onOpen?.();
       setFocusAfterDelete(false);
       setEditing(undefined);
       setFormOpen(true);
     },
     openEdit(subscription) {
-      onOpen?.();
       setFocusAfterDelete(false);
       setEditing(subscription);
       setFormOpen(true);
     },
     openStatus(subscription, next) {
-      onOpen?.();
       setFocusAfterDelete(false);
       setStatusTarget({ subscription, next });
     },
     openDelete(subscription) {
-      onOpen?.();
       setFocusAfterDelete(false);
       setDeleting(subscription);
     },
     openPayment(subscription) {
-      onOpen?.();
       setFocusAfterDelete(false);
       setPaying(subscription);
       setPaymentOpen(true);

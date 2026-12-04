@@ -16,7 +16,10 @@ export function SubscriptionsSkeleton() {
       <div className="h-8 w-full animate-pulse rounded-lg bg-muted" aria-hidden="true" />
       <ul className="grid gap-3 md:grid-cols-2" aria-hidden="true">
         {Array.from({ length: 4 }, (_, index) => (
-          <li key={index} className="flex flex-col gap-3 rounded-xl p-4 ring-1 ring-foreground/10">
+          <li
+            key={index}
+            className="flex flex-col gap-3 rounded-xl bg-card p-4 text-card-foreground shadow-card ring-1 ring-foreground/10"
+          >
             <div className="h-4 w-1/2 animate-pulse rounded bg-muted" />
             <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
             <div className="grid grid-cols-2 gap-2">

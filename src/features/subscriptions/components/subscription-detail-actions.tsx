@@ -1,9 +1,8 @@
 "use client";
 
 import { Ban, Pause, Pencil, Play, Receipt, Trash2 } from "lucide-react";
-import { useState } from "react";
 
-import { FormAlert } from "@/components/shared/form-alert";
+import { notifySuccess } from "@/components/shared/action-feedback";
 import { Button } from "@/components/ui/button";
 import type { SubscriptionStatus } from "@/lib/domain/billing";
 import type { IsoDate } from "@/lib/domain/dates";
@@ -28,11 +27,9 @@ interface SubscriptionDetailActionsProps {
  * listado.
  */
 export function SubscriptionDetailActions({ subscription, categories, today }: SubscriptionDetailActionsProps) {
-  const [message, setMessage] = useState<string | null>(null);
   const dialogs = useSubscriptionDialogs({
     categories,
-    onMessage: setMessage,
-    onOpen: () => setMessage(null),
+    onMessage: notifySuccess,
     returnToListOnDelete: true,
     today,
   });
@@ -63,9 +60,6 @@ export function SubscriptionDetailActions({ subscription, categories, today }: S
           <Trash2 aria-hidden="true" />
           Eliminar
         </Button>
-      </div>
-      <div aria-live="polite" aria-atomic="true">
-        {message ? <FormAlert variant="success" message={message} /> : null}
       </div>
       {dialogs.dialogs}
     </div>

@@ -25,6 +25,7 @@ import { BILLING_CYCLES, SUBSCRIPTION_STATUSES, proposeNextBillingDate, type Bil
 import { formatDate, isIsoDate, todayInMadrid, type IsoDate } from "@/lib/domain/dates";
 import { formatAmountInput } from "@/lib/domain/money";
 import { validateInput, type FieldErrors } from "@/lib/validation";
+import { callAction } from "@/lib/call-action";
 
 import { createSubscription, updateSubscription, type SubscriptionMutationData } from "../actions";
 import { SUBSCRIPTION_ERROR_MESSAGES } from "../errors";
@@ -239,9 +240,9 @@ function SubscriptionForm({ subscription, categories, onSuccess, onPendingChange
     submitting.current = true;
     onPendingChange(true);
     startTransition(async () => {
-      const response = subscription
-        ? await updateSubscription({ ...formValues, id: subscription.id })
-        : await createSubscription(formValues);
+      const response = await callAction(() =>
+        subscription ? updateSubscription({ ...formValues, id: subscription.id }) : createSubscription(formValues),
+      );
       submitting.current = false;
       onPendingChange(false);
       if (response.ok) {

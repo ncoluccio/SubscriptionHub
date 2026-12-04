@@ -14,7 +14,7 @@ Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](A
 | 5 | Suscripciones | Completada |
 | 6 | Pagos | Completada |
 | 7 | Dashboard | Completada |
-| 8 | Experiencia de usuario | Pendiente |
+| 8 | Experiencia de usuario | Completada |
 | 9 | QA y seguridad | Pendiente |
 | 10 | Publicación | Pendiente |
 | 11 | Entrega | Pendiente |
@@ -164,11 +164,12 @@ Criterios de aceptación:
 **Rama**: `feature/08-user-experience` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
 
 Criterios de aceptación:
-- [ ] Responsive sin desbordamiento horizontal a 375 px en todas las pantallas.
-- [ ] Tema claro/oscuro/sistema persistente y legible en todas las pantallas.
-- [ ] Estados de carga, errores y toasts en todas las mutaciones.
-- [ ] Navegación por teclado y labels en todos los formularios.
-- [ ] E2E de responsive y tema pasan.
+- [x] Responsive sin desbordamiento horizontal a 375 px en todas las pantallas.
+- [x] Tema claro/oscuro/sistema persistente y legible en todas las pantallas.
+- [x] Estados de carga, errores y toasts en todas las mutaciones.
+- [x] Navegación por teclado y labels en todos los formularios.
+- [x] E2E de responsive y tema pasan.
+- [x] Identidad visual propia (tokens índigo/slate con contraste AA, logotipo y favicon SVG), selector de tema, notificaciones (Sonner) tras operaciones reales, error de red recuperable en diálogos, páginas 404/error/global-error, accesibilidad automatizada con axe en ambos temas y responsive de 320 a 1920 px; auditoría en `docs/UX_AUDIT.md` y sistema de diseño en `docs/DESIGN_SYSTEM.md`.
 
 ## Etapa 9 — QA y seguridad
 

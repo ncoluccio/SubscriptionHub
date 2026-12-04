@@ -67,7 +67,10 @@ export default async function PaymentDetailPage({ params }: PageProps<"/payments
         </p>
       </header>
 
-      <section aria-labelledby="payment-data-heading" className="rounded-xl p-4 ring-1 ring-foreground/10">
+      <section
+        aria-labelledby="payment-data-heading"
+        className="rounded-xl bg-card p-4 text-card-foreground shadow-card ring-1 ring-foreground/10"
+      >
         <h2 id="payment-data-heading" className="mb-3 font-medium">
           Datos del pago
         </h2>

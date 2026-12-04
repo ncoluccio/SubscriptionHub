@@ -25,16 +25,26 @@ interface Indicator {
   kind?: "Estimado" | "Registrado";
 }
 
+/** «Estimado» y «Registrado» se distinguen por el texto y, además, por el color. */
+const KIND_STYLES: Readonly<Record<NonNullable<Indicator["kind"]>, string>> = {
+  Estimado: "bg-secondary text-secondary-foreground",
+  Registrado: "bg-success/15 text-success-foreground",
+};
+
 function IndicatorCard({ title, value, help, icon: Icon, kind }: Indicator) {
   return (
     <li aria-label={`${title}: ${value}`} className="min-w-0">
       <Card size="sm" className="h-full">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Icon aria-hidden="true" className="size-4 shrink-0" />
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+              <Icon aria-hidden="true" className="size-4" />
+            </span>
             <span className="min-w-0">{title}</span>
             {kind ? (
-              <span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[0.7rem] font-medium text-foreground">
+              <span
+                className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-[0.7rem] font-medium ${KIND_STYLES[kind]}`}
+              >
                 {kind}
               </span>
             ) : null}

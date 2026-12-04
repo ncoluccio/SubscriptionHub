@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { validateInput, type FieldErrors } from "@/lib/validation";
+import { callAction } from "@/lib/call-action";
 
 import { createCategory, updateCategory, type CategoryMutationData } from "../actions";
 import { DEFAULT_CATEGORY_COLOR } from "../colors";
@@ -144,9 +145,10 @@ function CategoryForm({ category, categories, onSuccess, onPendingChange }: Cate
     submitting.current = true;
     onPendingChange(true);
     startTransition(async () => {
-      const response = category
-        ? await updateCategory({ id: category.id, name, color })
-        : await createCategory({ name, color });
+      // Sin respuesta (red caída): mensaje genérico en línea y el diálogo sigue abierto (H1 etapa 8).
+      const response = await callAction(() =>
+        category ? updateCategory({ id: category.id, name, color }) : createCategory({ name, color }),
+      );
       submitting.current = false;
       onPendingChange(false);
       if (response.ok) {

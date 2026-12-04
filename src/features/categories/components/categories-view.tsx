@@ -4,7 +4,7 @@ import { FolderOpen, MoreHorizontal, Pencil, Plus, Search, SearchX, Trash2 } fro
 import { useRef, useState } from "react";
 
 import { EmptyState } from "@/components/shared/empty-state";
-import { FormAlert } from "@/components/shared/form-alert";
+import { notifySuccess } from "@/components/shared/action-feedback";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -49,7 +49,6 @@ export function CategoriesView({ categories, initialQuery }: CategoriesViewProps
   // Categoría que se edita (undefined = crear). Se conserva al cerrar para la animación.
   const [editing, setEditing] = useState<CategoryListItem | undefined>(undefined);
   const [deleting, setDeleting] = useState<CategoryListItem | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
   const [focusNewButton, setFocusNewButton] = useState(false);
   const newButtonRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -65,32 +64,29 @@ export function CategoriesView({ categories, initialQuery }: CategoriesViewProps
   }
 
   function openCreate() {
-    setStatus(null);
     setFocusNewButton(false);
     setEditing(undefined);
     setFormOpen(true);
   }
 
   function openEdit(category: CategoryListItem) {
-    setStatus(null);
     setFocusNewButton(false);
     setEditing(category);
     setFormOpen(true);
   }
 
   function openDelete(category: CategoryListItem) {
-    setStatus(null);
     setFocusNewButton(false);
     setDeleting(category);
   }
 
   function onSaved(result: CategoryMutationData) {
-    setStatus(result.message);
+    notifySuccess(result.message);
     setFormOpen(false);
   }
 
   function onDeleted(result: CategoryMutationData) {
-    setStatus(result.message);
+    notifySuccess(result.message);
     // La tarjeta desaparece: el foco vuelve al botón "Nueva categoría".
     setFocusNewButton(true);
     setDeleting(null);
@@ -125,10 +121,6 @@ export function CategoriesView({ categories, initialQuery }: CategoriesViewProps
         </Button>
       </div>
 
-      <div aria-live="polite" aria-atomic="true">
-        {status ? <FormAlert variant="success" message={status} /> : null}
-      </div>
-
       <p className="text-sm text-muted-foreground" aria-live="polite">
         {formatCategoryCount(visible.length, categories.length)}
       </p>
@@ -161,7 +153,7 @@ export function CategoriesView({ categories, initialQuery }: CategoriesViewProps
           {visible.map((category) => (
             <li
               key={category.id}
-              className="flex items-center gap-3 rounded-xl bg-card p-3 text-card-foreground ring-1 ring-foreground/10"
+              className="flex items-center gap-3 rounded-xl bg-card p-3 text-card-foreground shadow-card ring-1 ring-foreground/10"
             >
               <ColorSwatch color={category.color} className="size-8" />
               <div className="flex min-w-0 flex-1 flex-col">

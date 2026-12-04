@@ -63,7 +63,8 @@ function alertDialog(page: Page) {
 }
 
 function successMessage(page: Page, text: string) {
-  return page.getByRole("main").getByRole("status").filter({ hasText: text });
+  // Éxito: solo en el toast de Sonner (región «Notificaciones», etapa 8).
+  return page.getByRole("region", { name: /Notificaciones/ }).getByText(text);
 }
 
 test.describe("Suscripciones: listado y totales", () => {

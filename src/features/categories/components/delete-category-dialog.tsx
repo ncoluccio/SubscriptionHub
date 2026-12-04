@@ -3,6 +3,7 @@
 import { useState, useTransition, type RefObject } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { callAction } from "@/lib/call-action";
 
 import { deleteCategory, type CategoryMutationData } from "../actions";
 import { CATEGORY_ERROR_MESSAGES } from "../errors";
@@ -42,7 +43,7 @@ export function DeleteCategoryDialog({ category, onOpenChange, onSuccess, finalF
     if (!shown || isPending) return;
     setError(null);
     startTransition(async () => {
-      const response = await deleteCategory({ id: shown.id });
+      const response = await callAction(() => deleteCategory({ id: shown.id }));
       if (response.ok) onSuccess(response.data);
       else setError(response.error);
     });

@@ -19,7 +19,7 @@ export function DashboardSection({ id, title, description, action, children, cla
     <section
       aria-labelledby={headingId}
       className={cn(
-        "flex min-w-0 flex-col gap-4 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10",
+        "flex min-w-0 flex-col gap-4 rounded-xl bg-card p-4 text-card-foreground shadow-card ring-1 ring-foreground/10",
         className,
       )}
     >

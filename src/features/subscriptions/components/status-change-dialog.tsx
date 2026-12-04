@@ -5,6 +5,7 @@ import { useId, useState, useTransition, type RefObject } from "react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { proposeNextBillingDate, type SubscriptionStatus } from "@/lib/domain/billing";
 import { formatDate, todayInMadrid, type IsoDate } from "@/lib/domain/dates";
+import { callAction } from "@/lib/call-action";
 
 import { changeSubscriptionStatus, type SubscriptionMutationData } from "../actions";
 import { needsRenewalReview } from "../status";
@@ -85,11 +86,13 @@ export function StatusChangeDialog({
     }
     setError(null);
     startTransition(async () => {
-      const response = await changeSubscriptionStatus({
-        id: shown.subscription.id,
-        status: shown.next,
-        nextBillingDate: proposed && !keepStoredDate ? proposed : "",
-      });
+      const response = await callAction(() =>
+        changeSubscriptionStatus({
+          id: shown.subscription.id,
+          status: shown.next,
+          nextBillingDate: proposed && !keepStoredDate ? proposed : "",
+        }),
+      );
       if (response.ok) onSuccess?.(response.data);
       else setError(response.error);
     });

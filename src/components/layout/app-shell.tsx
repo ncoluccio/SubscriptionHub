@@ -1,9 +1,10 @@
-import { WalletCards } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { MainNav } from "./main-nav";
+import { Brand, BrandMark } from "./brand";
+import { CurrentSection, MainNav } from "./main-nav";
 import { MobileNav } from "./mobile-nav";
+import { ThemeToggle } from "./theme-toggle";
 
 interface AppShellProps {
   /** Email del usuario autenticado (ya verificado en el servidor). */
@@ -16,8 +17,11 @@ interface AppShellProps {
 }
 
 /**
- * Estructura reutilizable de las páginas autenticadas: barra lateral (escritorio),
- * cabecera con la app, el email y el menú de usuario, y menú móvil accesible.
+ * Estructura de las páginas autenticadas: barra lateral fija en escritorio (marca,
+ * navegación con la sección activa y cierre de sesión), cabecera con la sección actual, el
+ * selector de tema, el email y el menú de usuario, y menú móvil accesible (panel lateral).
+ * La barra lateral no es colapsable: con cuatro secciones y 16 rem de ancho no compensa la
+ * complejidad (estado persistente, tooltips, foco); por debajo de `md` se usa el menú móvil.
  */
 export function AppShell({ email, userMenu, logout, children }: AppShellProps) {
   return (
@@ -28,28 +32,34 @@ export function AppShell({ email, userMenu, logout, children }: AppShellProps) {
       >
         Saltar al contenido
       </a>
-      <aside className="hidden w-64 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground md:flex">
-        <div className="flex h-14 items-center border-b px-5">
-          <Link href="/dashboard" className="flex items-center gap-2 font-semibold tracking-tight">
-            <WalletCards aria-hidden="true" className="size-5 text-primary" />
-            SubscriptionHub
-          </Link>
+      <aside className="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:block">
+        {/* El fondo ocupa todo el alto de la página; el contenido queda fijo al desplazarse. */}
+        <div className="sticky top-0 flex h-dvh flex-col">
+          <div className="flex h-16 items-center px-5">
+            <Link href="/dashboard" className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring">
+              <Brand />
+            </Link>
+          </div>
+          <nav aria-label="Navegación principal" className="flex-1 overflow-y-auto px-3 py-4">
+            <MainNav />
+          </nav>
+          <div className="border-t border-sidebar-border p-4">{logout}</div>
         </div>
-        <nav aria-label="Navegación principal" className="flex-1 px-3 py-4">
-          <MainNav />
-        </nav>
-        <div className="border-t p-4">{logout}</div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-backdrop-filter:bg-background/80 sm:px-6">
+        <header className="sticky top-0 z-40 flex h-16 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur supports-backdrop-filter:bg-background/75 sm:px-6 lg:px-8">
           <MobileNav footer={logout} />
-          <span className="font-semibold tracking-tight md:hidden">SubscriptionHub</span>
-          <div className="ml-auto flex min-w-0 items-center gap-2">
-            <span className="hidden truncate text-sm text-muted-foreground sm:inline">{email}</span>
+          <BrandMark className="size-6 md:hidden" />
+          <CurrentSection className="min-w-0" />
+          <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
+            <ThemeToggle />
+            <span className="hidden max-w-56 truncate text-sm text-muted-foreground lg:inline" title={email}>
+              {email}
+            </span>
             {userMenu}
           </div>
         </header>
-        <main id="contenido" tabIndex={-1} className="flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8">
+        <main id="contenido" tabIndex={-1} className="flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>
       </div>

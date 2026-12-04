@@ -22,6 +22,7 @@ import { nextBillingDateAfter } from "@/lib/domain/billing";
 import { formatDate, type IsoDate } from "@/lib/domain/dates";
 import { formatAmountInput, formatEUR } from "@/lib/domain/money";
 import { validateInput, type FieldErrors } from "@/lib/validation";
+import { callAction } from "@/lib/call-action";
 
 import { registerPayment, type RegisterPaymentData } from "../actions";
 import { PAYMENT_ERROR_MESSAGES } from "../errors";
@@ -213,7 +214,7 @@ function RegisterPaymentFlow({
     setFormError(null);
     startTransition(async () => {
       // Se envía el periodo que el usuario confirmó; la nueva renovación la decide la BD.
-      const response = await registerPayment(values);
+      const response = await callAction(() => registerPayment(values));
       submitting.current = false;
       onPendingChange(false);
       if (response.ok) {

@@ -47,11 +47,12 @@ src/
     (app)/payments/[id]/not-found.tsx       # "Pago no encontrado"
     auth/confirm/route.ts            # callback de los enlaces de correo (verifyOtp)
     auth/signout/route.ts            # cierre de sesión (POST)
-    layout.tsx  page.tsx (redirige a /dashboard o /login)  not-found.tsx  error.tsx
+    (app)/error.tsx                  # error inesperado de una página privada: «Reintentar» (etapa 8)
+    layout.tsx  page.tsx (redirige a /dashboard o /login)  not-found.tsx (404 global)  global-error.tsx  icon.svg (favicon)
   components/
     ui/                              # shadcn/ui (generado)
-    layout/                          # app-shell, main-nav, mobile-nav, theme-provider
-    shared/                          # empty-state, placeholder-page, form-alert, confirm-dialog
+    layout/                          # app-shell, main-nav (+ CurrentSection), mobile-nav, theme-provider, theme-toggle, brand
+    shared/                          # empty-state, placeholder-page, form-alert, confirm-dialog, action-feedback (toasts)
   features/
     auth/        actions.ts schemas.ts routes.ts errors.ts session.ts components/
     categories/  actions.ts queries.ts schemas.ts errors.ts filters.ts colors.ts defaults.ts types.ts components/  (§10)
@@ -62,6 +63,7 @@ src/
     supabase/    env.ts server.ts client.ts proxy.ts (updateSession)
     domain/      billing.ts money.ts dates.ts payments.ts dashboard.ts   # puro, sin I/O
     validation.ts                    # validateInput + FieldErrors: validación Zod común de formularios (etapa 4)
+    feedback.ts                      # notificaciones: normalización, mensaje genérico e ids sin duplicados (etapa 8)
     site-url.ts  utils.ts
   types/database.ts                  # tipos generados desde el esquema (npm run db:types; no editar a mano)
   proxy.ts                           # proxy de Next.js 16 (antes middleware.ts)
@@ -76,9 +78,11 @@ tests/
   fixtures/        # datos compartidos entre suites (renewal-parity.ts: paridad TS/SQL, §12.10)
   integration/     # Vitest: integridad y RLS contra el Supabase local de pruebas (helpers/ incluido)
   e2e/             # Playwright (helpers/, globalSetup/globalTeardown de limpieza y revisión del log del servidor, web-server.mts)
+  visual/          # capture.mts: capturas antes/después (no es una suite; npm run screenshots, etapa 8)
   helpers/         # infraestructura de pruebas (test-env.ts: guardia del entorno; mailpit.ts: correos del Supabase local)
 docs/
   test-reports/    # informes del agente Testing
+  screenshots/     # capturas before/ y after/ de la etapa 8 (DESIGN_SYSTEM.md §11)
 .github/workflows/ci.yml
 ```
 
@@ -370,6 +374,13 @@ export async function createSubscription(input: unknown): Promise<ActionResult<S
 - `next-themes` para claro/oscuro/sistema; variables CSS de shadcn/ui. Su `<script>` en línea (aplica el tema antes del primer pintado) solo es ejecutable en el HTML del servidor; en el cliente `ThemeProvider` (`src/components/layout/theme-provider.tsx`) lo declara como bloque de datos (`scriptProps={{ type: "text/plain" }}`), porque React nunca ejecuta un `<script>` creado en el cliente y lo avisa con «Encountered a script tag while rendering React component» cuando el árbol se pinta sin hidratar (en `next dev`, las páginas `notFound()`, §11.8; issue #23, next-themes #385 y #397).
 - `<html lang="es">`; textos en español directamente en los componentes (sin librería i18n: un solo idioma).
 - Recharts (etapa 7) para el gráfico de anillo de gasto por categoría, con los colores de la categoría, y el de barras de la evolución de pagos; Client Components que reciben datos ya transformados, con tablas como alternativa accesible (§13.6, §13.7).
+- Etapa 8: sistema de diseño completo en [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) (tokens índigo/slate con contraste AA en `globals.css`, componentes, temas, responsive, notificaciones, estados, accesibilidad y mediciones de rendimiento) y auditoría en [UX_AUDIT.md](UX_AUDIT.md). Piezas:
+  - Selector de tema `ThemeToggle` (Claro / Oscuro / Sistema) en la cabecera privada y en las pantallas de acceso; preferencia en `localStorage` (next-themes), nunca en Supabase; el render del botón no depende del tema (sin errores de hidratación).
+  - Notificaciones con Sonner: un único `<Toaster>` en `src/app/layout.tsx`. El toast de éxito se muestra en el `onSuccess` de cada diálogo (respuesta real `ok: true` de la Server Action) mediante `notifySuccess` (`src/components/shared/action-feedback.tsx`); es el único canal del éxito. Los errores siguen en línea en su formulario o diálogo. Cada llamada a una Server Action desde un diálogo pasa por `callAction` (`src/lib/call-action.ts`): si no hay respuesta (red caída, acción rechazada) devuelve `{ ok: false, error: GENERIC_ERROR_MESSAGE }` y el diálogo lo muestra en línea, abierto y con lo escrito; `redirect()`/`notFound()` se relanzan (`unstable_rethrow`) y `(app)/error.tsx` queda para errores de renderizado. Lógica pura en `src/lib/feedback.ts`.
+  - Páginas de error: `not-found.tsx` global (marca, «Ir al inicio», HTTP 404 y `noindex`), `(app)/error.tsx` («Reintentar», dentro del shell) y `global-error.tsx`. No sustituyen a los estados de error de datos de cada página ni capturan `redirect()`/`notFound()`.
+  - Marca propia (`BrandMark`, `src/app/icon.svg`) y metadata genérica de enlaces compartidos (Open Graph/Twitter sin imagen) en el layout raíz; las páginas privadas solo tienen títulos genéricos, sin datos financieros ni personales.
+  - Iconos de suscripción por iniciales (`SubscriptionAvatar`, `subscriptionInitials` en `features/subscriptions/labels.ts`), sin servicios externos.
+  - Los gráficos son `aria-hidden` y sin foco (`rootTabIndex={-1}` en el anillo, detectado por axe).
 
 ## 7. Entornos y variables
 

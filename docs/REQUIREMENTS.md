@@ -64,6 +64,7 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 - RF-07.3 Toda la interfaz en español; importes en EUR con formato `es-ES` (`1.234,56 €`); fechas en formato `dd/mm/aaaa` o largo en español.
 - RF-07.4 Feedback de acciones (toasts), estados de carga y mensajes de error comprensibles.
 - RF-07.5 Formularios con validación en línea y mensajes en español.
+- _Etapa 8: el selector de tema (Claro / Oscuro / Sistema, por defecto Sistema) está en la cabecera y en las pantallas de acceso y persiste en el navegador (`localStorage`), no en Supabase (RF-07.2). Los toasts (Sonner) confirman el éxito de cada operación solo tras la respuesta real del servidor; los errores de un formulario o diálogo se muestran en línea en ese contexto, sin repetirse en un toast (RF-07.4). Responsive comprobado de 320 a 1920 px sin desplazamiento horizontal (RF-07.1). Detalle en DESIGN_SYSTEM.md._
 
 ## 3. Reglas de negocio
 
@@ -89,7 +90,7 @@ Aplicación web para que una persona gestione sus suscripciones personales y gas
 |---|---|
 | RNF-01 | Next.js App Router, TypeScript `strict`, sin `any`. |
 | RNF-02 | Seguridad: RLS activado en todas las tablas; validación Zod en servidor; sin `service_role` en la app; sin secretos en el repositorio. |
-| RNF-03 | Accesibilidad: controles con label, navegación por teclado, contraste AA en ambos temas. |
+| RNF-03 | Accesibilidad: controles con label, navegación por teclado, contraste AA en ambos temas. _(Etapa 8: tokens con contraste AA calculado en ambos temas y comprobación automática con axe-core —WCAG 2.2 A/AA— en los flujos principales y ambos temas; no equivale a conformidad completa. DESIGN_SYSTEM.md §2 y §8.)_ |
 | RNF-04 | Rendimiento razonable: páginas principales renderizadas en servidor; sin peticiones N+1 evidentes. |
 | RNF-05 | Calidad: lint y typecheck sin errores; tests unitarios de dominio con cobertura ≥ 90 % de líneas en `src/lib/domain/` y en los módulos puros de autenticación, de categorías y de suscripciones (medida con `npm run test:coverage`); E2E de flujos críticos. |
 | RNF-06 | CI en GitHub Actions en cada push/PR: lint, typecheck, format:check, tests unitarios, cobertura (`test:coverage`), build, E2E y, de forma **obligatoria**, integración (migraciones, pgTAP, tipos al día y `test:integration`) contra un Supabase local efímero en el runner (nunca contra producción). _(Etapa 2: antes la integración dependía de secretos de un proyecto remoto.)_ |
