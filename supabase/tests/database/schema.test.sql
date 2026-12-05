@@ -126,8 +126,9 @@ select ok(
 -- -----------------------------------------------------------------------------
 -- Categorías predeterminadas (D16, etapa 4): esquema private, funciones y trigger
 -- -----------------------------------------------------------------------------
-select functions_are('private', array['add_billing_period', 'create_default_categories', 'handle_new_user_default_categories'],
-  'private solo contiene las funciones de categorías predeterminadas y el cálculo de la renovación (etapa 6)');
+select functions_are('private',
+  array['add_billing_period', 'create_default_categories', 'guard_subscription_paid_periods', 'handle_new_user_default_categories'],
+  'private solo contiene las funciones de categorías predeterminadas, el cálculo de la renovación (etapa 6) y la guarda de periodos abonados (etapa 9)');
 select ok(
   (select bool_and(proconfig @> array['search_path=""']) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'private'),

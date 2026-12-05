@@ -12,7 +12,7 @@
  *   garantizar la BD (`register_subscription_payment`), con la fila bloqueada.
  * - Observaciones: recortadas, vacías → `null`, ≤ 500 caracteres.
  */
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 import { compareIsoDates, formatDate, isIsoDate, type IsoDate } from "@/lib/domain/dates";
 

@@ -2,6 +2,7 @@
 
 import { Info, Loader2 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition, type FormEvent, type ReactNode, type RefObject } from "react";
 
 import { FormAlert } from "@/components/shared/form-alert";
@@ -150,7 +151,11 @@ interface SubscriptionFormProps {
  */
 function SubscriptionForm({ subscription, categories, onSuccess, onPendingChange }: SubscriptionFormProps) {
   const id = useId();
+  const router = useRouter();
   const [today] = useState(() => todayInMadrid());
+  // Versión de la suscripción que vio el formulario al abrirse (concurrencia optimista,
+  // QA-001): no cambia aunque la vista se refresque con el diálogo abierto.
+  const [expectedUpdatedAt] = useState(() => subscription?.updatedAt ?? "");
   const [values, setValues] = useState<SubscriptionFormValues>(() => initialValues(subscription, today));
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<SubscriptionFormField>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -241,7 +246,9 @@ function SubscriptionForm({ subscription, categories, onSuccess, onPendingChange
     onPendingChange(true);
     startTransition(async () => {
       const response = await callAction(() =>
-        subscription ? updateSubscription({ ...formValues, id: subscription.id }) : createSubscription(formValues),
+        subscription
+          ? updateSubscription({ ...formValues, id: subscription.id, expectedUpdatedAt })
+          : createSubscription(formValues),
       );
       submitting.current = false;
       onPendingChange(false);
@@ -249,6 +256,9 @@ function SubscriptionForm({ subscription, categories, onSuccess, onPendingChange
         onSuccess(response.data);
         return;
       }
+      // Edición obsoleta: no se guardó nada; se refrescan los datos de la página para que, al
+      // volver a abrir el formulario, muestre la versión actual.
+      if (response.reason === "conflict") router.refresh();
       const serverErrors: FieldErrors<SubscriptionFormField> = {};
       for (const field of SUBSCRIPTION_FORM_FIELDS) {
         const message = response.fieldErrors?.[field];

@@ -50,9 +50,16 @@ export default defineConfig({
         "src/lib/call-action.ts",
         "src/lib/site-url.ts",
         "src/lib/supabase/cookie-options.ts",
+        // Etapa 9: cabeceras de seguridad (CSP y demás) que aplica next.config.ts.
+        "src/lib/security-headers.ts",
       ],
       reporter: ["text", "html"],
-      thresholds: { lines: 90 },
+      // Umbral global (todos los archivos incluidos) y, además, por módulo (QA-010, RNF-05): la
+      // lógica de dominio debe cubrir por sí sola el 90 % de líneas, aunque el resto lo compense.
+      thresholds: {
+        lines: 90,
+        "src/lib/domain/**": { lines: 90 },
+      },
     },
   },
 });

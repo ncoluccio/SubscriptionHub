@@ -53,7 +53,7 @@ Reglas del ciclo:
 1. Iteración = un par Develop → Testing. Máximo 5 por tarea.
 2. Ante FAIL, el Orchestrator reenvía a Develop **todos** los hallazgos tal como los redactó Testing, más el número de iteración.
 3. Testing revisa siempre el estado actual completo, no solo los hallazgos previos (para detectar regresiones).
-4. Tras PASS, el Orchestrator comprueba con `git status`/`git diff --stat` que Testing solo modificó `tests/**`, `**/*.test.ts`, `**/*.test.tsx`, `**/*.spec.ts`, `**/*.spec.tsx` o `docs/test-reports/**` (y `docs/TESTING_GUIDELINES.md` si se le indicó). Es la misma lista que figura en `.claude/agents/testing.md`. Si no, la revisión se invalida.
+4. Tras PASS, el Orchestrator comprueba con `git status`/`git diff --stat` que Testing solo modificó `tests/**`, `**/*.test.ts`, `**/*.test.tsx`, `**/*.spec.ts`, `**/*.spec.tsx` o `docs/test-reports/**` (y `docs/TESTING_GUIDELINES.md` u otra documentación de pruebas si el brief lo indica expresamente, p. ej. los informes de auditoría de la etapa 9). Es la lista base que figura en `.claude/agents/testing.md`. Si no, la revisión se invalida.
 5. Ninguna aprobación con comprobaciones fallidas o no ejecutadas.
 6. El Orchestrator no edita código para resolver hallazgos.
 7. Develop y Testing trabajan siempre sobre la misma rama; ante FAIL, la corrección se hace en esa misma rama. Ambos verifican al empezar con `git branch --show-current` que están en la rama del brief.
@@ -103,4 +103,4 @@ Opciones: <a) … b) …> — se necesita decisión del usuario
 
 ## 4. Registro
 
-Tras cada invocación de subagente, el Orchestrator añade una entrada en `DEVELOPMENT_LOG.md` con: fecha, etapa/tarea, agente, **rama**, iteración, resultado (handoff o veredicto), comandos ejecutados con su resultado real y referencia al informe en `docs/test-reports/`. Las operaciones Git del Orchestrator (creación de rama, commit con su hash, `merge --no-ff` en `develop` y, con autorización, en `main`) también se registran. Nada se registra si no se ejecutó.
+Tras cada invocación de subagente, el Orchestrator añade una entrada en `DEVELOPMENT_LOG.md` con: fecha, etapa/tarea, agente, **rama**, iteración, resultado (handoff o veredicto), comandos ejecutados con su resultado real y referencia al informe en `docs/test-reports/`. Las operaciones Git del Orchestrator (creación de rama, commit con su hash, PR hacia `develop` ligado a su issue, resultado de la CI y merge del PR con merge commit; con autorización, la integración en `main`) también se registran. Nada se registra si no se ejecutó.

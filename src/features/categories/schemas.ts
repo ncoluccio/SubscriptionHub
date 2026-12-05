@@ -5,7 +5,7 @@
  * contar los espacios de los extremos y color `#rrggbb` en minúsculas. La unicidad del
  * nombre por usuario la garantiza la BD (índice único `(user_id, lower(name))`).
  */
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 import { UNCATEGORIZED_COLOR, normalizeHexColor } from "./colors";
 

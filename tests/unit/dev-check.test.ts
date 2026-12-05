@@ -3,6 +3,7 @@
  * log de `next dev` y en la consola del navegador, configuración de Playwright de dev y
  * directorio de compilación propio de `next.config.ts`.
  */
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -257,7 +258,8 @@ describe("next.config.ts: directorio de compilación de la comprobación dev", (
   it("sin DEV_CHECK_DIST_DIR usa la configuración por defecto (.next y tsconfig.json)", async () => {
     vi.stubEnv("DEV_CHECK_DIST_DIR", "");
     vi.resetModules();
-    const { default: config } = await import("../../next.config");
+    const { default: buildConfig } = await import("../../next.config");
+    const config = buildConfig(PHASE_PRODUCTION_BUILD);
     expect(config.distDir).toBeUndefined();
     expect(config.typescript).toBeUndefined();
     expect(config.cacheComponents).toBe(true);
@@ -266,7 +268,8 @@ describe("next.config.ts: directorio de compilación de la comprobación dev", (
   it("con DEV_CHECK_DIST_DIR usa ese directorio y el tsconfig propio de la comprobación", async () => {
     vi.stubEnv("DEV_CHECK_DIST_DIR", DEV_CHECK_DIST_DIR);
     vi.resetModules();
-    const { default: config } = await import("../../next.config");
+    const { default: buildConfig } = await import("../../next.config");
+    const config = buildConfig(PHASE_DEVELOPMENT_SERVER);
     expect(config.distDir).toBe(DEV_CHECK_DIST_DIR);
     expect(config.typescript?.tsconfigPath).toBe("tsconfig.dev-check.json");
     expect(config.cacheComponents).toBe(true);

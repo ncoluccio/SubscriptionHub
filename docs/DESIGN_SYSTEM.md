@@ -118,6 +118,29 @@ Mediciones reales (build de producción de `npm run test:e2e`, `NODE_ENV=test` �
 - **No medido**: Lighthouse (rendimiento, CLS, LCP) y el tamaño de los chunks antes de la etapa (no se guardó el build inicial). No se fabrican puntuaciones.
 - Dependencias: `sonner` (notificaciones, decisión del Orchestrator) y `@axe-core/playwright` (solo desarrollo). Ninguna otra.
 
+### 10.1 Lighthouse (etapa 9, QA-013)
+
+**Entorno y configuración** (Develop, 05/12/2026): Windows 11 Pro, Node 24.14.1, Next 16.4.6; build de producción con `NODE_ENV=test` (`.env.test.local`, Supabase local en Docker) servido con `NODE_ENV=test npx next start -p 3301`; Lighthouse 13.7.0 con `npx --yes lighthouse@13.7.0` (no está en `package.json`), Chrome del sistema 157 (`CHROME_PATH`, `--headless=new`), perfil por defecto (móvil, *throttling* simulado), solo la categoría de rendimiento; páginas privadas con la cookie de sesión de `ana@example.test` (seed: 8 suscripciones y sus pagos) pasada con `--extra-headers`. Laboratorio en una máquina de desarrollo: no representa a usuarios reales. Testing midió antes con otra cuenta (4 suscripciones y 4 pagos): `/dashboard` TBT 920–1.040 ms y rendimiento 77–79; `/payments` LCP 3,9–4,0 s y rendimiento 74–78 (QA_REPORT §5.16).
+
+| Medición | Pantalla | Rendimiento | FCP | LCP | TBT | CLS |
+|---|---|---|---|---|---|---|
+| Antes (build con las correcciones de la etapa 9, sin cambios de rendimiento), 3 ejecuciones | `/dashboard` | 80 / 66 / 77 | 0,9–1,0 s | 1,0 / 3,7 / 0,9 s | 860 / 1.140 / 1.140 ms | 0 |
+| | `/payments` | 89 / 88 / 90 | 1,0 s | 1,0 / 2,1 / 1,0 s | 440 / 440 / 420 ms | 0 |
+| Experimento A: barras de la evolución con `next/dynamic` (`ssr: false`) y marcador de la misma altura | `/dashboard` | 61 / 62 / 77 | 0,9–1,1 s | 4,6 / 4,6 / 1,1 s | 1.060 / 950 / 1.040 ms | 0 |
+| Experimento B: A + la dona de categorías también diferida (cota superior: Recharts fuera de la carga inicial) | `/dashboard` | 78 / 77 / 78 | 1,0 s | 1,0 s | 900 / 1.080 / 1.020 ms | 0 |
+| Final (build de `npm run test:e2e`, código definitivo = «antes»), 3 ejecuciones | `/dashboard` | 81 / 67 / 61 | 0,9–1,0 s | 1,0 / 3,9 / 4,6 s | 800 / 910 / 1.050 ms | 0 |
+| | `/payments` | 79 / 78 / 92 | 0,8–1,1 s | 3,9 / 3,9 / 1,0 s | 380 / 400 / 360 ms | 0 |
+| | `/subscriptions` (1 ejecución) | 92 | 0,9 s | 0,9 s | 360 ms | 0 |
+
+**Análisis**:
+
+- **TBT de `/dashboard`**: casi todo es *scripting* de React DOM durante la hidratación (chunk de `react-dom`, 1,5–1,9 s de CPU simulada), porque `DashboardView` es un componente cliente que envuelve todo el dashboard. Diferir Recharts no lo reduce: con las barras diferidas (A) la media de TBT quedó igual (1.017 frente a 1.047 ms) y con los dos gráficos diferidos (B) también (1.000 ms), mientras el JavaScript transferido subió de 424 a 495 KiB (Recharts se descarga igualmente después). Diferir la dona además rompería la comprobación de colores de `testing-dashboard.spec.ts`, que lee los sectores del SVG sin esperar. **Se revirtió**: no hay mejora demostrable. Reducirlo exigiría convertir `DashboardView` en un componente de servidor con islas cliente pequeñas (diálogos, selector de periodo, gráficos), un cambio de arquitectura fuera del alcance de la etapa 9.
+- **LCP de `/dashboard` y `/payments`**: el elemento LCP es un texto de las tarjetas de resumen (p. ej. «Suma de los pagos efectivamente registrados…» en `/payments`, la descripción del gasto mensual en `/dashboard`), que llega en el HTML transmitido dentro de `<Suspense>`; no hay imágenes ni recursos externos. Con el **mismo build** sale bimodal, 0,9–1,0 s o 3,7–4,6 s según la ejecución: el *throttling* simulado de Lighthouse (Lantern) lo ata en unas ejecuciones a la hidratación y en otras no (TTFB ~35 ms y retraso de renderizado del elemento ~700 ms medidos sin simulación). No se identificó un cambio acotado que adelante ese texto, que ya llega en el primer HTML.
+- **CLS 0** en todas las mediciones. Accesibilidad: sin cambios en la interfaz respecto a la medición de Testing (100); no se volvió a medir.
+- **Buenas prácticas** (corrección de la iteración 1, QA-014): en la iteración 1 se afirmó aquí «buenas prácticas sin cambios (Testing: 100)» sin haberlas medido, y era falso. Con la CSP nueva, Testing midió **96** en `/login` por la violación `script-src eval` que provocaba la comprobación de JIT de Zod. Tras configurar Zod con `jitless` (ARCHITECTURE §14.1), Develop volvió a medir el 05/12/2026 con el mismo entorno (build de producción de `npm run test:e2e`, `NODE_ENV=test npx next start -p 3301`, Lighthouse 13.7.0, Chrome 157, categorías de buenas prácticas y rendimiento, 2 ejecuciones por pantalla). Resultado: **buenas prácticas 100** en `/login`, `/dashboard`, `/subscriptions` y `/payments` (8/8 ejecuciones), con la auditoría `inspector-issues` superada y sin incidencias.
+
+Conclusión: sin cambios de código por QA-013; el Orchestrator decide si queda `DEFERRED` (propuesta para la etapa 10 o posterior: medir en Vercel y, si se confirma, reducir el árbol cliente del dashboard).
+
 ## 11. Capturas
 
 `tests/visual/capture.mts` (no forma parte de ninguna suite) inicia sesión con la cuenta ficticia del seed y guarda PNG de login, dashboard, suscripciones, categorías y pagos a 1440 y 375 px en claro y oscuro (`<pantalla>-<ancho>-<tema>.png`). Para regenerarlas:
