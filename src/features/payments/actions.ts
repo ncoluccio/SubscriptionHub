@@ -21,6 +21,8 @@ import { formatDate, todayInMadrid } from "@/lib/domain/dates";
 import { fromCents } from "@/lib/domain/money";
 import { createClient } from "@/lib/supabase/server";
 import { validateInput, type FieldErrors } from "@/lib/validation";
+import { SUBSCRIPTION_SELECT, toSubscriptionItem } from "@/features/subscriptions/queries";
+import type { SubscriptionItem } from "@/features/subscriptions/types";
 
 import { PAYMENT_ERROR_MESSAGES, getPaymentErrorMessage } from "./errors";
 import { PAYMENTS_PATH, paymentPath } from "./filters";
@@ -35,6 +37,12 @@ export interface RegisterPaymentData {
   /** Nueva próxima renovación decidida por la BD. */
   nextBillingDate: string;
   message: string;
+  /**
+   * Suscripción tras el pago (renovación avanzada y nuevo `updated_at`), leída de nuevo con la
+   * sesión; `undefined` si esa lectura falla (el pago ya está registrado). La interfaz la usa
+   * si se abre otro diálogo antes de que llegue la página revalidada (H1 etapa 10).
+   */
+  subscription?: SubscriptionItem;
 }
 
 export type RegisterPaymentResult =
@@ -92,6 +100,12 @@ export async function registerPayment(input: unknown): Promise<RegisterPaymentRe
   revalidatePath(SUBSCRIPTIONS_PATH);
   revalidatePath(`${SUBSCRIPTIONS_PATH}/${data.subscription_id}`);
   revalidatePath(DASHBOARD_PATH);
+  const latest = await supabase
+    .from("subscriptions")
+    .select(SUBSCRIPTION_SELECT)
+    .eq("id", data.subscription_id)
+    .eq("user_id", user.id)
+    .maybeSingle();
   return {
     ok: true,
     data: {
@@ -99,6 +113,7 @@ export async function registerPayment(input: unknown): Promise<RegisterPaymentRe
       subscriptionId: data.subscription_id,
       nextBillingDate: data.next_billing_date,
       message: `Pago de «${data.subscription_name}» registrado. Próxima renovación: ${formatDate(data.next_billing_date)}.`,
+      subscription: latest.data ? toSubscriptionItem(latest.data) : undefined,
     },
   };
 }

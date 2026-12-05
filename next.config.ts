@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
-import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants";
 
+import { PRODUCTION_ENV_VALIDATED_MESSAGE, assertProductionEnv } from "./src/lib/production-env";
 import { buildSecurityHeaders } from "./src/lib/security-headers";
 
 /**
@@ -19,6 +20,20 @@ const devCheckDistDir = process.env.DEV_CHECK_DIST_DIR?.trim();
  * cuando Next ya ha cargado los archivos `.env*` del entorno.
  */
 export default function config(phase: string): NextConfig {
+  // Build de producción en Vercel (`VERCEL_ENV=production`): las tres variables de la app deben
+  // existir y ser válidas, o el build se detiene con un mensaje claro (etapa 10, ARCHITECTURE §7.1).
+  // En desarrollo, CI, E2E y vistas previas no se comprueba nada. Si pasa, el log del build
+  // lo confirma con una línea sin valores (docs/PRODUCTION_CHECKLIST.md §2).
+  if (phase === PHASE_PRODUCTION_BUILD) {
+    const envCheck = assertProductionEnv({
+      VERCEL_ENV: process.env.VERCEL_ENV,
+      NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+      NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+    });
+    if (envCheck === "validated") console.info(PRODUCTION_ENV_VALIDATED_MESSAGE);
+  }
+
   const securityHeaders = buildSecurityHeaders({
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
     isDev: phase === PHASE_DEVELOPMENT_SERVER,

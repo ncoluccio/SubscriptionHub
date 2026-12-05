@@ -2,9 +2,10 @@
 
 Aplicación web para gestionar suscripciones personales y gastos recurrentes: gasto mensual y anual, próximas renovaciones, categorías e historial de pagos. En español y en EUR.
 
-> Estado: **Etapa 9 — auditoría de calidad y seguridad (Release Candidate `1.0.0-rc.1`)**. MVP completo: base de datos con RLS, autenticación, categorías, suscripciones, pagos, dashboard y experiencia de usuario (etapas 1–8), más las correcciones de la auditoría. Pendiente: despliegue en producción (etapa 10). Ver [docs/ROADMAP.md](docs/ROADMAP.md) y el informe de QA [docs/QA_REPORT.md](docs/QA_REPORT.md).
+> Estado: **Etapa 10 — publicación (Release Candidate `1.0.0-rc.1`)**. MVP completo y auditado (etapas 1–9); la preparación del despliegue en producción está en el repositorio ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) y la publicación está pendiente. Ver [docs/ROADMAP.md](docs/ROADMAP.md), el informe de QA [docs/QA_REPORT.md](docs/QA_REPORT.md) y el [CHANGELOG](CHANGELOG.md).
 
 - URL de producción: _pendiente (etapa 10)_
+- Cuenta de demostración: _pendiente_ (ver «Producción y demo»)
 
 ## Funcionalidades
 
@@ -54,13 +55,15 @@ Los subagentes no crean ramas ni hacen commits ni merges: lo gestiona el Orchest
 - [Sistema de diseño](docs/DESIGN_SYSTEM.md) y [auditoría de UX](docs/UX_AUDIT.md) (etapa 8)
 - [Directrices de pruebas](docs/TESTING_GUIDELINES.md)
 - [Informe de QA](docs/QA_REPORT.md), [revisión de seguridad](docs/SECURITY_REVIEW.md) y [trazabilidad de requisitos](docs/REQUIREMENTS_TRACEABILITY.md) (etapa 9)
+- [Despliegue en producción](docs/DEPLOYMENT.md) y [lista de comprobación de producción](docs/PRODUCTION_CHECKLIST.md) (etapa 10)
+- [Changelog](CHANGELOG.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Flujo de agentes](docs/AGENT_WORKFLOW.md)
 - [Registro de desarrollo](docs/DEVELOPMENT_LOG.md)
 
 ## Puesta en marcha local
 
-Requisitos: Node.js 24 o superior, npm y Docker (Docker Desktop en Windows/macOS) para el Supabase local.
+Requisitos: Node.js 24 (`engines`: `24.x`, la misma versión que la CI y Vercel), npm y Docker (Docker Desktop en Windows/macOS) para el Supabase local.
 
 ```bash
 npm install                      # o npm ci con el lockfile (incluye la CLI de Supabase)
@@ -197,6 +200,7 @@ Probarlo a mano: abrir «Editar» de una suscripción activa, registrar su pago 
 | `npm run db:types` | Regenera `src/types/database.ts` desde el esquema del Supabase local |
 | `npm run test:e2e` | E2E con Playwright (Chromium) contra el Supabase **local** (con Mailpit); compila y arranca la app; requiere `.env.test.local`. No ejecutar a la vez que `test:dev` en la misma copia del repositorio |
 | `npm run screenshots -- <before|after> [url]` | Capturas de referencia (no es una suite) contra un servidor local con el seed; ver [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) §11 |
+| `npm run test:smoke` | Smoke **no destructiva** contra la URL pública (`SMOKE_BASE_URL`, obligatoria): acceso sin login de Vercel, HTTPS, cabeceras, login, rutas privadas, 404 y sin secretos en el JS; con `SMOKE_DEMO_EMAIL` y `SMOKE_DEMO_PASSWORD` definidas en la terminal, recorre además la cuenta demo en solo lectura. No forma parte de `test:e2e` ni de la CI ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) §10) |
 | `npm run test:dev` | Comprobación del modo dev: recorre las rutas con y sin sesión contra `next dev` (puerto 3100) y falla si Next.js registra errores o insights (p. ej. «Instant») en el log del servidor o en la consola del navegador; mismos requisitos que `test:e2e`. Puede ejecutarse con `npm run dev` en marcha |
 
 La primera vez, instala el navegador de Playwright: `npx playwright install chromium`.
@@ -242,6 +246,17 @@ npm run test:dev                       # next dev (puerto 3100) sin errores ni i
 ```
 
 `npm run test` y `npm run test:coverage` no necesitan Supabase.
+
+## Producción y demo
+
+Despliegue con GitHub Free, Supabase Free (`eu-central-1`) y Vercel Hobby (`fra1`): guía paso a paso en [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) y verificación en [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md).
+
+- URL pública: _pendiente_.
+- Solo `main` se despliega automáticamente (`vercel.json`); las vistas previas no tienen credenciales de producción y están protegidas con Vercel Authentication.
+- Variables en Vercel (solo entorno Production): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` y `NEXT_PUBLIC_SITE_URL`. El build de producción se detiene con un mensaje claro si falta alguna o no es válida. Nunca `service_role`.
+- Base de datos: solo las migraciones (`npx supabase db push --remote=<ref>`); nunca el seed de desarrollo ni `db reset`.
+- **Demo**: una cuenta creada a mano en Supabase (confirmada) con datos generados por `supabase/demo/seed-demo.sql` (idempotente, con fechas relativas al día de ejecución). Las credenciales **no** están en el repositorio: se facilitan por un canal privado.
+- Limitaciones de los planes gratuitos: Supabase Free se pausa tras unos 7 días de inactividad y, sin un SMTP propio, el registro con confirmación y la recuperación de contraseña solo funcionan para direcciones del equipo del proyecto ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) §13).
 
 ## Seguridad
 

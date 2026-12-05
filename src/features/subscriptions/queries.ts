@@ -20,7 +20,7 @@ import type { CategoryOption, SubscriptionItem } from "./types";
 
 export type QueryResult<TData> = { ok: true; data: TData } | { ok: false; error: string };
 
-const SUBSCRIPTION_SELECT =
+export const SUBSCRIPTION_SELECT =
   "id, name, description, website_url, amount, billing_cycle, status, start_date, billing_anchor_day, next_billing_date, cancelled_at, created_at, updated_at, category:categories(id, name, color), payments(count)";
 
 type SubscriptionRow = {
@@ -41,7 +41,7 @@ type SubscriptionRow = {
   payments: { count: number }[];
 };
 
-function toSubscriptionItem(row: SubscriptionRow): SubscriptionItem {
+export function toSubscriptionItem(row: SubscriptionRow): SubscriptionItem {
   return {
     id: row.id,
     name: row.name,

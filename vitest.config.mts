@@ -36,6 +36,7 @@ export default defineConfig({
         "src/features/subscriptions/filters.ts",
         "src/features/subscriptions/status.ts",
         "src/features/subscriptions/labels.ts",
+        "src/features/subscriptions/latest.ts",
         // Etapa 6: módulos puros de pagos.
         "src/features/payments/schemas.ts",
         "src/features/payments/errors.ts",
@@ -52,6 +53,8 @@ export default defineConfig({
         "src/lib/supabase/cookie-options.ts",
         // Etapa 9: cabeceras de seguridad (CSP y demás) que aplica next.config.ts.
         "src/lib/security-headers.ts",
+        // Etapa 10: variables del build de producción de Vercel que comprueba next.config.ts.
+        "src/lib/production-env.ts",
       ],
       reporter: ["text", "html"],
       // Umbral global (todos los archivos incluidos) y, además, por módulo (QA-010, RNF-05): la
