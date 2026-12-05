@@ -251,18 +251,20 @@ describe("registro: rechazos sin cambios (atomicidad)", () => {
     await expectUnchanged(ana, before, 1);
   });
 
-  it("duplicado: si la renovación se edita hacia un periodo ya pagado → period_already_paid", async () => {
+  it("duplicado: la renovación ya no puede editarse hacia un periodo pagado (trigger, etapa 9) y repetirlo no abona otro", async () => {
     const created = await activeSubscription(ana);
     await insertPayment(ana, created.id);
+    const before = await readSubscription(ana.client, created.id);
+    if (!before) throw new Error("sin suscripción");
+
+    // Antes de la etapa 9 este UPDATE se aceptaba y dejaba la renovación en un periodo abonado
+    // (QA-002); ahora lo rechaza el trigger subscriptions_guard_paid_periods.
     const moved = await ana.client
       .from("subscriptions")
       .update({ next_billing_date: "2026-02-28" })
       .eq("id", created.id)
-      .select()
-      .single();
-    expect(moved.error).toBeNull();
-    const before = await readSubscription(ana.client, created.id);
-    if (!before) throw new Error("sin suscripción");
+      .select();
+    expectRpcError(moved.error, "next_billing_already_paid");
 
     const { error } = await callRegisterPayment(ana.client, {
       subscriptionId: created.id,
@@ -271,7 +273,7 @@ describe("registro: rechazos sin cambios (atomicidad)", () => {
       paymentDate: "2026-03-01",
     });
 
-    expectRpcError(error, "period_already_paid");
+    expectRpcError(error, "period_not_pending");
     await expectUnchanged(ana, before, 1);
   });
 

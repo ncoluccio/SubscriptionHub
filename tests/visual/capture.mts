@@ -50,13 +50,24 @@ const PRIVATE_SCREENS = [
   { name: "payments", path: "/payments" },
 ] as const;
 
-/** Espera a que la página esté estable (red, fuentes y animaciones de los gráficos). */
+/**
+ * Espera a que la página esté estable: red, fuentes y gráficos pintados. Los gráficos no se
+ * animan (`isAnimationActive={false}`), pero `ResponsiveContainer` mide su contenedor tras
+ * montarse: se espera (con condición, sin esperas fijas, QA-008) a que cada gráfico tenga su
+ * SVG con tamaño y a dos fotogramas más para que el diseño quede asentado.
+ */
 async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle");
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  // Recharts anima los gráficos con JavaScript (no lo desactiva `animations: "disabled"`).
-  // Herramienta de documentación, no un test: una espera fija es aceptable aquí.
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll(".recharts-wrapper")).every((wrapper) => {
+      const svg = wrapper.querySelector("svg");
+      return svg !== null && svg.getBoundingClientRect().width > 0;
+    }),
+  );
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
 }
 
 async function shoot(page: Page, name: string): Promise<void> {

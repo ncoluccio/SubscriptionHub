@@ -2,7 +2,7 @@
  * Esquemas Zod de autenticación (RF-01), compartidos por el cliente (validación en
  * línea) y el servidor (Server Actions). Módulo puro: sin React, Next ni Supabase.
  */
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 /** Longitud mínima de la contraseña (RF-01.1; también `auth.minimum_password_length`). */
 export const PASSWORD_MIN_LENGTH = 8;

@@ -76,3 +76,35 @@ export function summarizePayments(payments: readonly SummablePayment[], today: I
   }
   return { monthCents, yearCents, totalCents: sumPaymentsCents(payments), count: payments.length };
 }
+
+/**
+ * Límites que los pagos ya registrados imponen a las fechas de su suscripción (etapa 9,
+ * QA-002 y QA-003). Cada extremo es `null` si la suscripción no tiene pagos. La BD aplica la
+ * misma regla en el trigger `subscriptions_guard_paid_periods`.
+ */
+export interface PaidPeriodBounds {
+  /** Fecha de pago más antigua. */
+  firstPaymentDate: IsoDate | null;
+  /** Renovación abonada más antigua. */
+  firstBillingPeriod: IsoDate | null;
+  /** Renovación abonada más reciente. */
+  lastBillingPeriod: IsoDate | null;
+}
+
+/**
+ * `true` si `nextBillingDate` es igual o anterior a una renovación ya abonada: la renovación
+ * pendiente nunca puede volver a un periodo pagado (quedaría vencida y sin poder abonarse).
+ */
+export function isNextBillingAlreadyPaid(nextBillingDate: IsoDate, bounds: PaidPeriodBounds): boolean {
+  return bounds.lastBillingPeriod !== null && compareIsoDates(nextBillingDate, bounds.lastBillingPeriod) <= 0;
+}
+
+/**
+ * `true` si `startDate` deja algún pago fuera de la suscripción: posterior a la fecha de un
+ * pago (RN-10: pago ≥ inicio) o igual o posterior a una renovación abonada (D5: las
+ * renovaciones son posteriores al inicio).
+ */
+export function isStartAfterPayments(startDate: IsoDate, bounds: PaidPeriodBounds): boolean {
+  if (bounds.firstPaymentDate !== null && compareIsoDates(startDate, bounds.firstPaymentDate) > 0) return true;
+  return bounds.firstBillingPeriod !== null && compareIsoDates(startDate, bounds.firstBillingPeriod) >= 0;
+}

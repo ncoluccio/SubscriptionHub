@@ -2,18 +2,18 @@
 
 Aplicación web para gestionar suscripciones personales y gastos recurrentes: gasto mensual y anual, próximas renovaciones, categorías e historial de pagos. En español y en EUR.
 
-> Estado: **Etapa 7 — dashboard**. Base de datos con RLS, autenticación completa, categorías, suscripciones, pagos y dashboard. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
+> Estado: **Etapa 9 — auditoría de calidad y seguridad (Release Candidate `1.0.0-rc.1`)**. MVP completo: base de datos con RLS, autenticación, categorías, suscripciones, pagos, dashboard y experiencia de usuario (etapas 1–8), más las correcciones de la auditoría. Pendiente: despliegue en producción (etapa 10). Ver [docs/ROADMAP.md](docs/ROADMAP.md) y el informe de QA [docs/QA_REPORT.md](docs/QA_REPORT.md).
 
 - URL de producción: _pendiente (etapa 10)_
 
-## Funcionalidades previstas
+## Funcionalidades
 
-- Registro, login y logout (Supabase Auth).
-- Dashboard con gasto mensual/anual, próximas renovaciones y gráfico por categoría.
-- CRUD de suscripciones (mensual, trimestral, semestral, anual; activa, pausada, cancelada).
-- Gestión de categorías personalizadas (etapa 4): listado con buscador, crear, editar y eliminar con confirmación; 10 categorías predeterminadas por cuenta.
-- Historial y registro manual de pagos.
-- Buscador y filtros, diseño responsive, modo claro/oscuro.
+- Registro con confirmación de correo, login, logout y recuperación de contraseña (Supabase Auth).
+- Dashboard con gasto mensual y anual estimado, pagado este mes y este año, renovaciones próximas y vencidas, gasto por categoría, evolución de pagos y suscripciones por estado.
+- Gestión de suscripciones (mensual, trimestral, semestral, anual; activa, pausada, cancelada) con búsqueda, filtros y orden.
+- Categorías personalizadas con buscador; 10 categorías predeterminadas por cuenta.
+- Registro manual de pagos (atómico, un pago por renovación) e historial con filtros y subtotales.
+- Diseño responsive, modo claro/oscuro/sistema, notificaciones y accesibilidad (axe sin infracciones en las pantallas principales).
 
 No incluye pagos reales, integraciones bancarias ni notificaciones por correo.
 
@@ -53,6 +53,7 @@ Los subagentes no crean ramas ni hacen commits ni merges: lo gestiona el Orchest
 - [Arquitectura y modelo de datos](docs/ARCHITECTURE.md)
 - [Sistema de diseño](docs/DESIGN_SYSTEM.md) y [auditoría de UX](docs/UX_AUDIT.md) (etapa 8)
 - [Directrices de pruebas](docs/TESTING_GUIDELINES.md)
+- [Informe de QA](docs/QA_REPORT.md), [revisión de seguridad](docs/SECURITY_REVIEW.md) y [trazabilidad de requisitos](docs/REQUIREMENTS_TRACEABILITY.md) (etapa 9)
 - [Roadmap](docs/ROADMAP.md)
 - [Flujo de agentes](docs/AGENT_WORKFLOW.md)
 - [Registro de desarrollo](docs/DEVELOPMENT_LOG.md)
@@ -104,7 +105,7 @@ Supabase Auth (email y contraseña) con `@supabase/ssr`: la sesión se guarda en
 | `/auth/confirm` | Callback de los enlaces de correo (`token_hash` + `verifyOtp`) |
 | `/auth/signout` | Cierre de sesión (`POST`) |
 | `/` | Redirige a `/dashboard` o `/login` según la sesión |
-| `/dashboard`, `/subscriptions`, `/categories`, `/payments` | Privadas (sin sesión → `/login?next=…`); `/subscriptions` y `/payments` son páginas provisionales |
+| `/dashboard`, `/subscriptions`, `/categories`, `/payments` (y los detalles `/subscriptions/<id>`, `/payments/<id>`) | Privadas (sin sesión → `/login?next=…`) |
 
 Probar la autenticación a mano (con `.env.local` apuntando al Supabase local):
 
@@ -171,6 +172,15 @@ Identidad índigo con contraste AA en claro y oscuro, selector de tema (Claro / 
 
 Probarlo a mano: cambiar el tema con el botón del sol/luna y recargar (se conserva); crear una categoría (toast «Categoría «…» creada.»); abrir una ruta inexistente (404 con «Ir al inicio»); reducir la ventana a 320 px (sin desplazamiento horizontal, menú con el botón de la cabecera).
 
+### Auditoría y Release Candidate (etapa 9)
+
+Auditoría integral independiente (Testing) con su informe en [docs/QA_REPORT.md](docs/QA_REPORT.md), la revisión de seguridad en [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) y la trazabilidad de requisitos en [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md). Correcciones principales:
+
+- **Edición coherente con los pagos**: el formulario de edición envía la versión de la suscripción que vio; si entretanto se registró un pago (u otra edición), no se guarda nada y se pide reabrir el formulario. La próxima renovación no puede volver a un periodo ya abonado y la fecha de inicio no puede quedar después de los pagos; la base de datos lo garantiza también para cualquier cliente de la API (trigger `subscriptions_guard_paid_periods`). Detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §12.12.
+- **Cabeceras de seguridad** en todas las respuestas (CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`) y sin `X-Powered-By`. Detalle y comprobaciones pendientes para producción en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §14.1.
+
+Probarlo a mano: abrir «Editar» de una suscripción activa, registrar su pago en otra pestaña y guardar el formulario: aparece «La suscripción ha cambiado mientras la editabas…» y la renovación no cambia. En «Editar» de una suscripción con pagos, poner como próxima renovación un periodo ya pagado o una fecha de inicio posterior a un pago: error en el campo. `curl -I http://localhost:3000/login` muestra las cabeceras.
+
 ## Scripts
 
 | Script | Qué hace |
@@ -181,15 +191,17 @@ Probarlo a mano: cambiar el tema con el botón del sol/luna y recargar (se conse
 | `npm run typecheck` | Genera los tipos de rutas de Next.js y ejecuta `tsc --noEmit` |
 | `npm run format` / `npm run format:check` | Prettier: formatea / comprueba el formato |
 | `npm run test` | Tests unitarios (Vitest, `tests/unit/`); sin red ni credenciales |
-| `npm run test:coverage` | Unitarios con cobertura; umbral 90 % de líneas en `src/lib/domain/` y en los módulos puros de autenticación (`src/features/auth/{schemas,routes,errors}.ts`, `src/lib/site-url.ts`), de categorías (`src/features/categories/{schemas,errors,filters,colors,defaults}.ts`) de suscripciones (`src/features/subscriptions/{schemas,errors,filters,status,labels}.ts`) y de pagos (`src/features/payments/{schemas,errors,filters}.ts`) |
+| `npm run test:coverage` | Unitarios con cobertura; umbral 90 % de líneas sobre todos los módulos medidos y, por separado, sobre `src/lib/domain/`. Se miden el dominio y los módulos puros de autenticación, categorías, suscripciones, pagos, dashboard, notificaciones, cabeceras de seguridad y utilidades (lista en `vitest.config.mts`) |
 | `npm run test:integration` | Tests de integración (integridad y RLS; desde la etapa 6 también registro de pagos, concurrencia y paridad TS/SQL de la renovación) contra el Supabase **local** de pruebas; requiere `.env.test.local` |
 | `npm run test:db` | Tests de esquema con pgTAP (`supabase test db`) contra el Supabase local |
 | `npm run db:types` | Regenera `src/types/database.ts` desde el esquema del Supabase local |
-| `npm run test:e2e` | E2E con Playwright (Chromium) contra el Supabase **local** (con Mailpit); compila y arranca la app; requiere `.env.test.local` |
+| `npm run test:e2e` | E2E con Playwright (Chromium) contra el Supabase **local** (con Mailpit); compila y arranca la app; requiere `.env.test.local`. No ejecutar a la vez que `test:dev` en la misma copia del repositorio |
 | `npm run screenshots -- <before|after> [url]` | Capturas de referencia (no es una suite) contra un servidor local con el seed; ver [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) §11 |
 | `npm run test:dev` | Comprobación del modo dev: recorre las rutas con y sin sesión contra `next dev` (puerto 3100) y falla si Next.js registra errores o insights (p. ej. «Instant») en el log del servidor o en la consola del navegador; mismos requisitos que `test:e2e`. Puede ejecutarse con `npm run dev` en marcha |
 
 La primera vez, instala el navegador de Playwright: `npx playwright install chromium`.
+
+Navegadores: las pruebas automatizadas usan solo **Chromium** (base de Chrome y Edge). Firefox y Safari no tienen pruebas automatizadas (RNF-10); su comprobación es manual y está prevista en la etapa 10, sobre la URL de producción (login, dashboard, alta de suscripción, registro de pago y cambio de tema).
 
 CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) en cada push a `develop`/`main` y en cada pull request hacia ellas, con tres jobs obligatorios: `quality` (lint, typecheck, format:check, test, test:coverage, build), `integration` (Supabase local en el runner: migraciones y seed desde cero, linter de BD, pgTAP, tipos al día y `test:integration`) y `e2e` (Supabase local con Mailpit en el runner, `test:e2e` y `test:dev`). No usa secretos (detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §8).
 
@@ -233,4 +245,4 @@ npm run test:dev                       # next dev (puerto 3100) sin errores ni i
 
 ## Seguridad
 
-Los secretos no se versionan: `.env*` está ignorado salvo las plantillas `.env.example` y `.env.test.example` (sin valores reales); `.env.local` y `.env.test.local` nunca se suben. La aplicación solo usa la clave publicable de Supabase, protegida por Row Level Security (políticas por operación en las tres tablas, `anon` sin privilegios); no se usa `service_role` en la aplicación, los tests, el seed ni la CI. Las contraseñas solo las guarda Supabase Auth (cifradas); la sesión vive en cookies gestionadas por `@supabase/ssr` (nada en `localStorage`), las rutas privadas se sirven con `Cache-Control: private, no-store` y los destinos de redirección tras el login se limitan a una lista blanca de rutas internas.
+Los secretos no se versionan: `.env*` está ignorado salvo las plantillas `.env.example` y `.env.test.example` (sin valores reales); `.env.local` y `.env.test.local` nunca se suben. La aplicación solo usa la clave publicable de Supabase, protegida por Row Level Security (políticas por operación en las tres tablas, `anon` sin privilegios); no se usa `service_role` en la aplicación, los tests, el seed ni la CI. Las contraseñas solo las guarda Supabase Auth (cifradas); la sesión vive en cookies gestionadas por `@supabase/ssr` (nada en `localStorage`), las rutas privadas se sirven con `Cache-Control: private, no-store` y los destinos de redirección tras el login se limitan a una lista blanca de rutas internas. Todas las respuestas llevan cabeceras de seguridad (CSP con `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy` y `Permissions-Policy`) y no exponen `X-Powered-By` ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §14.1). Revisión de seguridad de la etapa 9: [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).

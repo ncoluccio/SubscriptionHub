@@ -1,4 +1,7 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
+
+import { buildSecurityHeaders } from "./src/lib/security-headers";
 
 /**
  * Comprobación del modo dev (`npm run test:dev`, tests/dev/): arranca un segundo `next dev`
@@ -10,18 +13,32 @@ import type { NextConfig } from "next";
  */
 const devCheckDistDir = process.env.DEV_CHECK_DIST_DIR?.trim();
 
-const nextConfig: NextConfig = {
-  ...(devCheckDistDir ? { distDir: devCheckDistDir, typescript: { tsconfigPath: "tsconfig.dev-check.json" } } : {}),
-  cacheComponents: true,
-  partialPrefetching: true,
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
+/**
+ * Cabeceras de seguridad (etapa 9, QA-004, ARCHITECTURE §14.1) en todas las rutas y sin
+ * `X-Powered-By` (QA-005). La URL de Supabase se lee al cargar la configuración (build o dev),
+ * cuando Next ya ha cargado los archivos `.env*` del entorno.
+ */
+export default function config(phase: string): NextConfig {
+  const securityHeaders = buildSecurityHeaders({
+    supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    isDev: phase === PHASE_DEVELOPMENT_SERVER,
+  });
+
+  return {
+    ...(devCheckDistDir ? { distDir: devCheckDistDir, typescript: { tsconfigPath: "tsconfig.dev-check.json" } } : {}),
+    poweredByHeader: false,
+    cacheComponents: true,
+    partialPrefetching: true,
+    async headers() {
+      return [{ source: "/:path*", headers: securityHeaders }];
+    },
+    turbopack: {
+      rules: {
+        "*.css": {
+          loaders: ["@tailwindcss/turbopack"],
+          as: "*.css",
+        },
       },
     },
-  },
-};
-
-export default nextConfig;
+  };
+}

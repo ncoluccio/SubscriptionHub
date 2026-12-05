@@ -12,7 +12,7 @@
  *   la periodicidad desde el ancla; si no lo está, el error sugiere la fecha válida más
  *   cercana. `billing_anchor_day` no es un campo: lo calcula el servidor.
  */
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 import {
   BILLING_CYCLES,
@@ -52,6 +52,7 @@ export const SUBSCRIPTION_MESSAGES = {
   nextBillingDateInvalid: "Introduce una fecha de próxima renovación válida.",
   nextBillingNotAfterStart: "La próxima renovación debe ser posterior a la fecha de inicio.",
   idInvalid: "No se encontró la suscripción.",
+  versionInvalid: "No se pudo comprobar la versión de la suscripción. Recarga la página.",
 } as const;
 
 /** Mensaje de una próxima renovación fuera del calendario, con la fecha válida más cercana. */
@@ -212,6 +213,21 @@ export const updateSubscriptionSchema = z
   .superRefine(refineBillingDates, datesAreParsable);
 
 /**
+ * Versión de la fila que vio el formulario de edición (`updated_at` tal cual lo devolvió la
+ * BD), para el control de concurrencia optimista (QA-001): si la fila cambió desde que se
+ * abrió el formulario (p. ej. se registró un pago), la edición se rechaza como obsoleta. Se
+ * valida aparte de los campos del formulario y la Server Action la exige siempre.
+ */
+export const subscriptionVersionSchema = z.object({
+  expectedUpdatedAt: z
+    .preprocess(asText, z.string())
+    .refine(
+      (value) => /^\d{4}-\d{2}-\d{2}T/.test(value) && !Number.isNaN(Date.parse(value)),
+      SUBSCRIPTION_MESSAGES.versionInvalid,
+    ),
+});
+
+/**
  * Cambio de estado (pausar, cancelar, reactivar). `nextBillingDate` es opcional: al
  * reactivar con la renovación vencida, el usuario puede actualizarla a la propuesta; el
  * servidor comprueba que está en el calendario de la suscripción almacenada.
@@ -244,6 +260,7 @@ export const SUBSCRIPTION_FORM_FIELDS = [
   "nextBillingDate",
 ] as const;
 export const UPDATE_SUBSCRIPTION_FIELDS = ["id", ...SUBSCRIPTION_FORM_FIELDS] as const;
+export const SUBSCRIPTION_VERSION_FIELDS = ["expectedUpdatedAt"] as const;
 export const CHANGE_STATUS_FIELDS = ["id", "status", "nextBillingDate"] as const;
 export const DELETE_SUBSCRIPTION_FIELDS = ["id", "returnToList"] as const;
 

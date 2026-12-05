@@ -15,7 +15,7 @@ Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](A
 | 6 | Pagos | Completada |
 | 7 | Dashboard | Completada |
 | 8 | Experiencia de usuario | Completada |
-| 9 | QA y seguridad | Pendiente |
+| 9 | QA y seguridad | Completada |
 | 10 | Publicación | Pendiente |
 | 11 | Entrega | Pendiente |
 
@@ -175,14 +175,15 @@ Criterios de aceptación:
 
 **Objetivo**: verificación integral antes de publicar.
 
-**Rama**: `feature/09-qa-security` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
+**Rama**: `feature/09-quality-security-audit` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
 
 Criterios de aceptación:
-- [ ] Suite completa (`test`, `test:integration`, `test:e2e`) en verde; cobertura de dominio ≥ 90 % según `npm run test:coverage`.
-- [ ] `npm audit --omit=dev` sin vulnerabilidades altas o críticas.
-- [ ] Sin secretos en el repositorio ni en el historial de git.
-- [ ] Revisión de RLS y Server Actions sin hallazgos bloqueantes o mayores.
-- [ ] CI en verde en GitHub.
+- [x] Suite completa (`test`, `test:integration`, `test:e2e`) en verde; cobertura de dominio ≥ 90 % según `npm run test:coverage`.
+- [x] `npm audit --omit=dev` sin vulnerabilidades altas o críticas.
+- [x] Sin secretos en el repositorio ni en el historial de git.
+- [x] Revisión de RLS y Server Actions sin hallazgos bloqueantes o mayores.
+- [x] CI en verde en GitHub.
+- [x] Auditoría inicial independiente de Testing (`docs/QA_REPORT.md`, `docs/SECURITY_REVIEW.md`, `docs/REQUIREMENTS_TRACEABILITY.md`): 14 hallazgos; HIGH y MEDIUM corregidos y verificados (QA-001 a QA-004, QA-014), QA-011 y QA-013 DEFERRED con justificación; cabeceras de seguridad, integridad de renovaciones en la BD (trigger), Gitleaks sobre todo el historial y Lighthouse; versión candidata `1.0.0-rc.1`.
 
 ## Etapa 10 — Publicación
 
