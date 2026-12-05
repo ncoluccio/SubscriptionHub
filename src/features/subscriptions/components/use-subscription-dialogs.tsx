@@ -7,6 +7,7 @@ import type { SubscriptionStatus } from "@/lib/domain/billing";
 import type { IsoDate } from "@/lib/domain/dates";
 
 import type { SubscriptionMutationData } from "../actions";
+import { rememberLatest, resolveLatest, type LatestSubscriptions } from "../latest";
 import type { CategoryOption, SubscriptionItem } from "../types";
 
 import { DeleteSubscriptionDialog } from "./delete-subscription-dialog";
@@ -58,8 +59,16 @@ export function useSubscriptionDialogs({
   // Suscripción cuyo pago se registra (se conserva al cerrar para la animación).
   const [paying, setPaying] = useState<SubscriptionItem | null>(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  // Última versión devuelta por las acciones (H1 etapa 10): los diálogos se abren con ella
+  // mientras la página revalidada no traiga una igual o posterior (ver ../latest.ts).
+  const [latest, setLatest] = useState<LatestSubscriptions>(() => new Map());
+
+  function remember(item: SubscriptionItem | undefined) {
+    if (item) setLatest((known) => rememberLatest(known, item));
+  }
 
   function onSuccess(result: SubscriptionMutationData) {
+    remember(result.latest);
     onMessage(result.message);
     setFormOpen(false);
     setStatusTarget(null);
@@ -73,20 +82,20 @@ export function useSubscriptionDialogs({
     },
     openEdit(subscription) {
       setFocusAfterDelete(false);
-      setEditing(subscription);
+      setEditing(resolveLatest(latest, subscription));
       setFormOpen(true);
     },
     openStatus(subscription, next) {
       setFocusAfterDelete(false);
-      setStatusTarget({ subscription, next });
+      setStatusTarget({ subscription: resolveLatest(latest, subscription), next });
     },
     openDelete(subscription) {
       setFocusAfterDelete(false);
-      setDeleting(subscription);
+      setDeleting(resolveLatest(latest, subscription));
     },
     openPayment(subscription) {
       setFocusAfterDelete(false);
-      setPaying(subscription);
+      setPaying(resolveLatest(latest, subscription));
       setPaymentOpen(true);
     },
     dialogs: (
@@ -112,6 +121,7 @@ export function useSubscriptionDialogs({
             if (!open) setDeleting(null);
           }}
           onSuccess={(result, outcome) => {
+            remember(result.latest);
             onMessage(result.message);
             // Eliminada: la tarjeta desaparece y el foco va al elemento indicado.
             setFocusAfterDelete(outcome === "deleted");
@@ -127,6 +137,7 @@ export function useSubscriptionDialogs({
             subscriptionId={paying.id}
             today={today}
             onSuccess={(result) => {
+              remember(result.subscription);
               onMessage(result.message);
               setPaymentOpen(false);
             }}

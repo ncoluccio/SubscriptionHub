@@ -37,6 +37,7 @@ import {
   type SubscriptionOperation,
 } from "./errors";
 import { SUBSCRIPTIONS_PATH, subscriptionPath } from "./filters";
+import { SUBSCRIPTION_SELECT, toSubscriptionItem } from "./queries";
 import {
   CHANGE_STATUS_FIELDS,
   DELETE_SUBSCRIPTION_FIELDS,
@@ -57,6 +58,7 @@ import {
   type UpdateSubscriptionField,
 } from "./schemas";
 import { canChangeStatus, resolveCancelledAt, statusChangeMessage } from "./status";
+import type { SubscriptionItem } from "./types";
 
 export type SubscriptionActionResult<TField extends string> =
   | { ok: true; data: SubscriptionMutationData }
@@ -71,6 +73,12 @@ export type SubscriptionFailureReason = "has-payments" | "conflict";
 export interface SubscriptionMutationData {
   subscription: { id: string; name: string };
   message: string;
+  /**
+   * Suscripción tal como quedó tras editarla o cambiar su estado (con su nuevo `updated_at`).
+   * La interfaz la usa si vuelve a abrir un diálogo antes de que llegue la página revalidada
+   * (H1 etapa 10: si no, «Editar» enviaba la versión anterior y daba un falso conflicto).
+   */
+  latest?: SubscriptionItem;
 }
 
 const CATEGORIES_PATH = "/categories";
@@ -277,14 +285,21 @@ export async function updateSubscription(input: unknown): Promise<SubscriptionAc
     .eq("id", id)
     .eq("user_id", context.userId)
     .eq("updated_at", expectedUpdatedAt)
-    .select("id, name")
+    .select(SUBSCRIPTION_SELECT)
     .maybeSingle();
   if (error) return saveFailure(error, "update");
   // La fila existía al leerla: si el UPDATE no la encuentra, cambió (o se eliminó) entretanto.
   if (!data) return CONFLICT;
 
   revalidateSubscriptions(data.id);
-  return { ok: true, data: { subscription: data, message: `Suscripción «${data.name}» actualizada.` } };
+  return {
+    ok: true,
+    data: {
+      subscription: { id: data.id, name: data.name },
+      message: `Suscripción «${data.name}» actualizada.`,
+      latest: toSubscriptionItem(data),
+    },
+  };
 }
 
 /**
@@ -352,13 +367,20 @@ export async function changeSubscriptionStatus(input: unknown): Promise<Subscrip
     .update(patch)
     .eq("id", id)
     .eq("user_id", context.userId)
-    .select("id, name")
+    .select(SUBSCRIPTION_SELECT)
     .maybeSingle();
   if (error) return failure(error, "status");
   if (!data) return { ok: false, error: SUBSCRIPTION_ERROR_MESSAGES.notFound };
 
   revalidateSubscriptions(data.id);
-  return { ok: true, data: { subscription: data, message: statusChangeMessage(data.name, status) } };
+  return {
+    ok: true,
+    data: {
+      subscription: { id: data.id, name: data.name },
+      message: statusChangeMessage(data.name, status),
+      latest: toSubscriptionItem(data),
+    },
+  };
 }
 
 /**

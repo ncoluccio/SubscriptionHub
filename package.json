@@ -15,6 +15,7 @@
     "test:integration": "vitest run --config vitest.integration.config.mts",
     "test:e2e": "playwright test",
     "test:dev": "playwright test --config playwright.dev.config.ts",
+    "test:smoke": "playwright test --config playwright.smoke.config.ts",
     "db:types": "supabase gen types typescript --local --schema public > src/types/database.ts && prettier --write src/types/database.ts",
     "test:db": "supabase test db",
     "screenshots": "node tests/visual/capture.mts"
@@ -56,6 +57,6 @@
     "vitest": "^5.1.2"
   },
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   }
 }

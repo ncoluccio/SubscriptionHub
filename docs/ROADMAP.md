@@ -189,7 +189,9 @@ Criterios de aceptación:
 
 **Objetivo**: producción pública (RNF-07, RNF-08). Requiere autorización del usuario para acciones en GitHub, Supabase y Vercel.
 
-**Rama**: `feature/10-deployment` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates). Antes de desplegar, la integración de `develop` en `main` (rama de producción) se hace solo con autorización explícita del usuario.
+**Rama**: `feature/10-production-deployment` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates). Antes de desplegar, la integración de `develop` en `main` (rama de producción) se hace solo con autorización explícita del usuario.
+
+**Estado**: en curso. Fase A (preparación local: guía de despliegue, checklist, validación de variables, script demo y smoke) en PASS de Testing (iteración 2); pendientes las fases B y C (producción), con autorización del usuario.
 
 Criterios de aceptación:
 - [ ] Repositorio en GitHub con código y archivos de agentes, sin secretos.
