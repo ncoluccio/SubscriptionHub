@@ -581,3 +581,6 @@ Notas: confirma el diagnóstico de Develop (los timeouts los provocaba la carga 
 
 ### 2026-12-05 · Orchestrator · Verificación de rutas de Testing (etapa 10, iteración 2)
 Comandos: hashes antes/después → solo `docs/test-reports/etapa-10-deployment-iter-2.md` y `tests/e2e/testing-stage10-stale-edit.spec.ts` → OK; `gh issue create` → #34 (H4); ROADMAP etapa 10 → «en curso», fase A en PASS.
+
+### 2026-12-05 · Orchestrator · Integración de `feature/10-production-deployment` (fase A, PR #35)
+Comandos: `git diff --cached` → sin secretos ni `.env*.local` (solo la plantilla `.env.example`); Gitleaks `--staged` → no leaks found; commit `c9e40e7` «feat: preparar el despliegue de producción (etapa 10, fase A)» (`Refs #33`); `git push -u origin feature/10-production-deployment` → OK; PR #35 → `develop`; CI run 47570708918 sobre `c9e40e7` → success (quality ✓; integración ✓; E2E ✓: 188 passed, log del servidor 0 errores, 14 avisos esperados; `test:dev` ✓: 9 passed). Issue #33 sigue abierta hasta completar las fases B y C.
