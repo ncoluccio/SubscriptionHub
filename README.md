@@ -2,14 +2,15 @@
 
 Aplicación web para gestionar suscripciones personales y gastos recurrentes: gasto mensual y anual, próximas renovaciones, categorías e historial de pagos. En español y en EUR.
 
-> Estado: **Etapa 10 — publicación (Release Candidate `1.0.0-rc.1`)**. MVP completo y auditado (etapas 1–9); la preparación del despliegue en producción está en el repositorio ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) y la publicación está pendiente. Ver [docs/ROADMAP.md](docs/ROADMAP.md), el informe de QA [docs/QA_REPORT.md](docs/QA_REPORT.md) y el [CHANGELOG](CHANGELOG.md).
+> Estado: **versión `1.0.0`, publicada en producción** (etapa 10, 07/12/2026). MVP completo y auditado (etapas 1–9) y desplegado con Supabase y Vercel ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)). Ver [docs/ROADMAP.md](docs/ROADMAP.md), el informe de QA [docs/QA_REPORT.md](docs/QA_REPORT.md) y el [CHANGELOG](CHANGELOG.md).
 
-- URL de producción: _pendiente (etapa 10)_
-- Cuenta de demostración: _pendiente_ (ver «Producción y demo»)
+- URL de producción: **https://subscriptionhub-app.vercel.app**
+- Cuenta de demostración: existe una cuenta demo con datos de ejemplo; sus credenciales no están en el repositorio y se entregan en privado (ver «Producción y demo»).
+- Limitación conocida: en producción **no funcionan el registro con confirmación de correo ni la recuperación de contraseña por correo** (falta un SMTP propio; detalle en [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) §5.3).
 
 ## Funcionalidades
 
-- Registro con confirmación de correo, login, logout y recuperación de contraseña (Supabase Auth).
+- Registro con confirmación de correo, login, logout y recuperación de contraseña (Supabase Auth). En producción, el registro y la recuperación por correo no funcionan todavía (limitación conocida, ver arriba).
 - Dashboard con gasto mensual y anual estimado, pagado este mes y este año, renovaciones próximas y vencidas, gasto por categoría, evolución de pagos y suscripciones por estado.
 - Gestión de suscripciones (mensual, trimestral, semestral, anual; activa, pausada, cancelada) con búsqueda, filtros y orden.
 - Categorías personalizadas con buscador; 10 categorías predeterminadas por cuenta.
@@ -205,7 +206,7 @@ Probarlo a mano: abrir «Editar» de una suscripción activa, registrar su pago 
 
 La primera vez, instala el navegador de Playwright: `npx playwright install chromium`.
 
-Navegadores: las pruebas automatizadas usan solo **Chromium** (base de Chrome y Edge). Firefox y Safari no tienen pruebas automatizadas (RNF-10); su comprobación es manual y está prevista en la etapa 10, sobre la URL de producción (login, dashboard, alta de suscripción, registro de pago y cambio de tema).
+Navegadores: las pruebas automatizadas usan solo **Chromium** (base de Chrome y Edge). Firefox y Safari no tienen pruebas automatizadas (RNF-10); su comprobación es manual sobre la URL de producción (login, dashboard, alta de suscripción, registro de pago y cambio de tema) y está pendiente ([docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md) §7).
 
 CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) en cada push a `develop`/`main` y en cada pull request hacia ellas, con tres jobs obligatorios: `quality` (lint, typecheck, format:check, test, test:coverage, build), `integration` (Supabase local en el runner: migraciones y seed desde cero, linter de BD, pgTAP, tipos al día y `test:integration`) y `e2e` (Supabase local con Mailpit en el runner, `test:e2e` y `test:dev`). No usa secretos (detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §8).
 
@@ -251,12 +252,13 @@ npm run test:dev                       # next dev (puerto 3100) sin errores ni i
 
 Despliegue con GitHub Free, Supabase Free (`eu-central-1`) y Vercel Hobby (`fra1`): guía paso a paso en [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) y verificación en [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md).
 
-- URL pública: _pendiente_.
+- URL pública: https://subscriptionhub-app.vercel.app (proyecto de Vercel `subscriptionhub-app`, Supabase `subscriptionhub-production`). Estado verificado en [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md); smoke de producción en verde (DEPLOYMENT §10).
 - Solo `main` se despliega automáticamente (`vercel.json`); las vistas previas no tienen credenciales de producción y están protegidas con Vercel Authentication.
 - Variables en Vercel (solo entorno Production): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` y `NEXT_PUBLIC_SITE_URL`. El build de producción se detiene con un mensaje claro si falta alguna o no es válida. Nunca `service_role`.
 - Base de datos: solo las migraciones (`npx supabase db push --remote=<ref>`); nunca el seed de desarrollo ni `db reset`.
-- **Demo**: una cuenta creada a mano en Supabase (confirmada) con datos generados por `supabase/demo/seed-demo.sql` (idempotente, con fechas relativas al día de ejecución). Las credenciales **no** están en el repositorio: se facilitan por un canal privado.
-- Limitaciones de los planes gratuitos: Supabase Free se pausa tras unos 7 días de inactividad y, sin un SMTP propio, el registro con confirmación y la recuperación de contraseña solo funcionan para direcciones del equipo del proyecto ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) §13).
+- **Demo**: una cuenta creada a mano en Supabase (confirmada) con datos generados por `supabase/demo/seed-demo.sql` (idempotente, con fechas relativas al día de ejecución): 9 suscripciones y 33 pagos. Las credenciales **no** están en el repositorio: se facilitan por un canal privado.
+- **Limitación conocida del correo**: el registro público con confirmación y la recuperación de contraseña por correo **no funcionan en producción**. En el plan Free, con el correo por defecto de Supabase, no se pueden aplicar las plantillas propias (la API responde `entitlement_required`): el enlace de la plantilla por defecto no lleva el `token_hash` que espera `/auth/confirm`, y además ese correo solo se entrega a los miembros del equipo. Solución futura, sin cambios de código: configurar un SMTP propio (p. ej. Brevo o Resend, con plan gratuito) y aplicar las plantillas de `supabase/templates/` ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) §5.3). En local (Mailpit) ambos flujos funcionan y están cubiertos por las pruebas.
+- Otras limitaciones de los planes gratuitos: Supabase Free se pausa tras unos 7 días de inactividad ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) §13).
 
 ## Seguridad
 

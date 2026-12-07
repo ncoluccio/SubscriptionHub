@@ -2,16 +2,16 @@
 
 Todos los cambios relevantes de SubscriptionHub. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado [SemVer](https://semver.org/lang/es/).
 
-La versión actual de `package.json` es `1.0.0-rc.1` (Release Candidate de la etapa 9). La sección `[1.0.0]` recoge lo implementado hasta la etapa 10; su fecha y el tag `v1.0.0` se fijan al validar producción ([docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md)).
+La versión actual de `package.json` es `1.0.0`, publicada en producción el 07/12/2026 (https://subscriptionhub-app.vercel.app). Estado verificado en [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md).
 
-## [1.0.0] - pendiente
+## [1.0.0] - 2026-12-07
 
 ### Autenticación
 
 - Registro con confirmación de correo, inicio y cierre de sesión y recuperación de contraseña con Supabase Auth (email y contraseña, mínimo 8 caracteres).
 - Sesión en cookies con `@supabase/ssr`, renovada por el proxy de Next.js y verificada en el servidor con `getUser()` en páginas, layout y Server Actions.
 - Rutas privadas con redirección a `/login?next=…`, destinos tras el login limitados a una lista blanca y `Cache-Control: private, no-store` en el contenido privado.
-- Plantillas de correo propias en español con el flujo `/auth/confirm` (`token_hash` + `verifyOtp`).
+- Plantillas de correo propias en español con el flujo `/auth/confirm` (`token_hash` + `verifyOtp`), operativas en local; en producción pendientes de un SMTP propio (ver «Limitaciones conocidas»).
 
 ### Categorías
 
@@ -65,6 +65,19 @@ La versión actual de `package.json` es `1.0.0-rc.1` (Release Candidate de la et
 - Guía de despliegue (`docs/DEPLOYMENT.md`) y lista de comprobación de producción (`docs/PRODUCTION_CHECKLIST.md`).
 - `vercel.json` que limita los despliegues automáticos a `main` y comprobación de las variables de entorno en el build de producción de Vercel.
 - Script idempotente de datos de demostración para una cuenta concreta (`supabase/demo/seed-demo.sql`) y smoke de producción no destructiva (`npm run test:smoke`).
+
+### Producción
+
+- Publicada en https://subscriptionhub-app.vercel.app: Vercel Hobby (proyecto `subscriptionhub-app`, funciones en `fra1`, Node.js 24.x) y Supabase Free (`subscriptionhub-production`, `eu-central-1`), desplegando `main`.
+- Base de datos de producción con las 7 migraciones aplicadas con `db push` (sin el seed de desarrollo), RLS en las tres tablas y `db lint` sin errores.
+- Supabase Auth de producción configurado con `supabase config push` desde una configuración mínima: Site URL y única Redirect URL de producción, confirmación de correo activada y contraseña mínima de 8 caracteres.
+- Cuenta demo con datos de ejemplo (9 suscripciones y 33 pagos); credenciales fuera del repositorio.
+- Smoke de producción: 7 passed con la cuenta demo (solo lectura).
+
+### Limitaciones conocidas
+
+- **Correo de Auth en producción**: el registro público con confirmación de correo y la recuperación de contraseña por correo no funcionan. En el plan Free, con el correo por defecto de Supabase, no se pueden aplicar las plantillas propias (`entitlement_required`): el enlace de la plantilla por defecto no lleva el `token_hash` que espera `/auth/confirm`, y ese correo solo se entrega a los miembros del equipo. Solución prevista, sin cambios de código: configurar un SMTP propio y aplicar las plantillas de `supabase/templates/` ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) §5.3).
+- Supabase Free pausa el proyecto tras unos 7 días de inactividad ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) §13).
 
 ### Arquitectura multiagente
 
