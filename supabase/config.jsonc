@@ -300,7 +300,8 @@
 
       // SubscriptionHub: plantillas en español con enlaces al flujo token_hash
       // (`/auth/confirm?token_hash=…&type=…`, verificado en el servidor con verifyOtp). En producción
-      // se copian en Authentication → Email Templates (ARCHITECTURE §4).
+      // NO están aplicadas: el plan Free con el correo por defecto no permite modificarlas; requieren
+      // antes un SMTP propio (limitación conocida, docs/DEPLOYMENT.md §5.3; ARCHITECTURE §4.6).
       "template": {
         "confirmation": {
           "subject": "Confirma tu cuenta de SubscriptionHub",

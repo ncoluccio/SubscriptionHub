@@ -191,13 +191,13 @@ Criterios de aceptación:
 
 **Rama**: `feature/10-production-deployment` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates). Antes de desplegar, la integración de `develop` en `main` (rama de producción) se hace solo con autorización explícita del usuario.
 
-**Estado**: en curso. Fase A (preparación local: guía de despliegue, checklist, validación de variables, script demo y smoke) en PASS de Testing (iteración 2); pendientes las fases B y C (producción), con autorización del usuario.
+**Estado**: criterios cumplidos (2026-12-07). Producción publicada en https://subscriptionhub-app.vercel.app (`main` = `d28a362`); documentación de producción y versión 1.0.0 en PASS de Testing (tarea 10.2, iteración 3). Pendiente con autorización del usuario: integrar la release en `main` y publicar el tag `v1.0.0`. Limitación conocida: correo de Auth sin SMTP propio (DEPLOYMENT §5.3).
 
 Criterios de aceptación:
-- [ ] Repositorio en GitHub con código y archivos de agentes, sin secretos.
-- [ ] Proyecto Supabase de producción con migraciones aplicadas.
-- [ ] Despliegue en Vercel con variables de entorno configuradas; URL pública accesible sin login de Vercel.
-- [ ] Smoke E2E contra producción pasa; URLs de redirección de Auth configuradas.
+- [x] Repositorio en GitHub con código y archivos de agentes, sin secretos.
+- [x] Proyecto Supabase de producción con migraciones aplicadas.
+- [x] Despliegue en Vercel con variables de entorno configuradas; URL pública accesible sin login de Vercel.
+- [x] Smoke E2E contra producción pasa; URLs de redirección de Auth configuradas.
 
 ## Etapa 11 — Entrega
 
