@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="es">
+  <body style="font-family: Arial, Helvetica, sans-serif; color: #171717">
+    <h2>Restablece tu contraseña de SubscriptionHub</h2>
+    <p>Hola:</p>
+    <p>Hemos recibido una solicitud para restablecer la contraseña de tu cuenta. Usa este enlace para elegir una nueva:</p>
+    <p>
+      <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=recovery&amp;next=/reset-password"
+        >Restablecer mi contraseña</a
+      >
+    </p>
+    <p>El enlace solo se puede usar una vez y caduca al cabo de un tiempo. Si no lo has solicitado, ignora este mensaje: tu contraseña no cambiará.</p>
+  </body>
+</html>
