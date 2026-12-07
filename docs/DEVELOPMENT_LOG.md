@@ -653,3 +653,6 @@ Veredicto: **PASS** (informe: `docs/test-reports/etapa-10-release-iter-3.md`). H
 
 ### 2026-12-07 · Orchestrator · Verificación de rutas de Testing (tarea 10.2, iteración 3) y ROADMAP
 Comandos: hashes → solo `docs/test-reports/etapa-10-release-iter-3.md` → OK; ROADMAP etapa 10 → criterios marcados, pendientes la integración de la release en `main` y el tag `v1.0.0`.
+
+### 2026-12-07 · Orchestrator · Integración de `feature/10-production-release` (PR #37)
+Comandos: `git diff --cached` → sin secretos, credenciales demo ni ref del proyecto; Gitleaks `--staged` → no leaks found; commit `f8c8e94` «docs: documentar producción y publicar la versión 1.0.0 (etapa 10)» (`Refs #33`); `git push -u origin feature/10-production-release` → OK; PR #37 → `develop`; CI run 47914492362 sobre `f8c8e94` → success (quality ✓; integración ✓; E2E ✓ 188 passed). «Solo `main` despliega» verificado: tras el push de la rama, `npx vercel ls subscriptionhub-app` sigue mostrando un único despliegue (producción, de `main`); `vercel.json` impide los despliegues de otras ramas.
