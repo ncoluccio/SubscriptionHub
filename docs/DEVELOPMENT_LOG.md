@@ -733,3 +733,6 @@ Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1688 passed; `test
 Veredicto: **PASS** (informe: `docs/test-reports/fix-34-updated-at-iter-2.md`). H1 resuelto; sin hallazgos nuevos; 2 tests adicionales de casos límite.
 Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1690 passed; `test:coverage` → 99,69 / 97,79 / 100 / 100 (`lib/domain` 99,16 / 94,28); `db reset` → 0; `test:integration` → 404 passed; `build` → 0; `playwright test --list` → 188 tests in 24 files; `test:e2e` (puerto 3201, sin nada en paralelo) → **188 passed (4.9 m)**, exit 0; `npm audit --omit=dev` → 0.
 Verificación de rutas de Testing: hashes → `tests/unit/subscription-latest.test.ts`, `docs/test-reports/fix-34-updated-at-iter-2.md` → OK.
+
+### 2026-12-08 · Orchestrator · Integración de `fix/updated-at-microseconds` (PR #43)
+Comandos: `git diff --cached` → sin secretos; Gitleaks `--staged` → no leaks found; commit `4b13008` «fix: comparar updated_at con precisión de microsegundos» (`Closes #34`); `git push -u origin fix/updated-at-microseconds` → OK; PR #43 → `develop`; CI run 48175810823 sobre `4b13008` → success (3 jobs).
