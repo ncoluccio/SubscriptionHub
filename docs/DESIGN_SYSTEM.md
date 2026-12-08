@@ -154,6 +154,8 @@ npm run screenshots -- after http://localhost:3301
 
 Las cifras del dashboard dependen de la fecha del día (el seed tiene fechas fijas). Solo se acepta un servidor local y solo aparecen datos ficticios (`@example.test`).
 
+Las capturas de **producción** de la documentación de entrega (etapa 11) son otro script, de solo lectura con la cuenta demo: `npm run screenshots:production` (`tests/screenshots/`, `playwright.screenshots.config.ts`), que guarda en `docs/screenshots/production/`; uso en el [README](../README.md#ejecución-de-pruebas).
+
 ## 12. Decisiones y limitaciones
 
 - Paleta ajustada para AA (ver §1); colores de categoría independientes de los semánticos.

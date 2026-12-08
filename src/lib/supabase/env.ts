@@ -17,7 +17,7 @@ export interface SupabasePublicEnvSource {
 export class MissingSupabaseEnvError extends Error {
   constructor(missing: string[]) {
     super(
-      `Falta la configuración de Supabase: ${missing.join(", ")}. Copia .env.example a .env.local y complétalo (README.md, «Puesta en marcha local»).`,
+      `Falta la configuración de Supabase: ${missing.join(", ")}. Copia .env.example a .env.local y complétalo (README.md, «Instalación local»).`,
     );
     this.name = "MissingSupabaseEnvError";
   }

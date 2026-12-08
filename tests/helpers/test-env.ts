@@ -37,7 +37,7 @@ const REQUIRED_VARIABLES = [
 
 const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-const HELP = `Copia .env.test.example a ${TEST_ENV_FILE} y complétalo con los datos del entorno Supabase de pruebas (local o proyecto remoto exclusivo para pruebas). Consulta README.md, sección «Pruebas y entornos».`;
+const HELP = `Copia .env.test.example a ${TEST_ENV_FILE} y complétalo con los datos del entorno Supabase de pruebas (local o proyecto remoto exclusivo para pruebas). Consulta docs/LOCAL_DEVELOPMENT.md, sección «Pruebas y entornos».`;
 
 export type EnvSource = Record<string, string | undefined>;
 

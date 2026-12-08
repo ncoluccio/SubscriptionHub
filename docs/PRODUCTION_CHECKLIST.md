@@ -115,8 +115,9 @@ Estado: **rellenada el 07/12/2026** con las comprobaciones hechas durante la pub
 
 | Ejecución | Comando | Resultado real |
 |---|---|---|
-| Sin cuenta demo | `SMOKE_BASE_URL=https://subscriptionhub-app.vercel.app npm run test:smoke` | Suite de 7 tests: 6 passed, 1 skipped (recorrido de la cuenta demo). Con el test de consola de Testing (suite de 8): 7 passed, 1 skipped |
-| Con cuenta demo | igual, con `SMOKE_DEMO_EMAIL` y `SMOKE_DEMO_PASSWORD` en la terminal | Suite de 7 tests (antes del test de consola): 7 passed; datos demo sin cambios tras la smoke (misma cuenta y mismos conteos con `db query --read-only`; última modificación = hora de carga de `seed-demo.sql`) |
+| Sin cuenta demo (07/12/2026, etapa 10) | `SMOKE_BASE_URL=https://subscriptionhub-app.vercel.app npm run test:smoke` | Suite de 7 tests: 6 passed, 1 skipped (recorrido de la cuenta demo). Con el test de consola de Testing (suite de 8): 7 passed, 1 skipped |
+| Con cuenta demo (07/12/2026, etapa 10) | igual, con `SMOKE_DEMO_EMAIL` y `SMOKE_DEMO_PASSWORD` en la terminal | Suite de 7 tests (antes del test de consola): 7 passed; datos demo sin cambios tras la smoke (misma cuenta y mismos conteos con `db query --read-only`; última modificación = hora de carga de `seed-demo.sql`) |
+| Etapa 11 (suite de 17 tests, con `tests/smoke/testing-demo-tour.spec.ts`) | los mismos dos comandos | Con la cuenta demo: 17 passed. Sin ella: 7 passed, 10 skipped ([DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md), etapa 11) |
 
 ## 11. Veredicto
 

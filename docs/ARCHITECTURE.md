@@ -89,10 +89,11 @@ tests/
   e2e/             # Playwright (helpers/, globalSetup/globalTeardown de limpieza y revisión del log del servidor, web-server.mts)
   smoke/           # smoke NO destructiva contra la URL pública (npm run test:smoke, playwright.smoke.config.ts; fuera de test:e2e y de la CI, etapa 10)
   visual/          # capture.mts: capturas antes/después (no es una suite; npm run screenshots, etapa 8)
+  screenshots/     # capturas de producción de solo lectura con la cuenta demo (no es una suite; npm run screenshots:production, playwright.screenshots.config.ts; fuera de test:e2e, test:smoke y la CI, etapa 11)
   helpers/         # infraestructura de pruebas (test-env.ts: guardia del entorno; mailpit.ts: correos del Supabase local)
 docs/
   test-reports/    # informes del agente Testing
-  screenshots/     # capturas before/ y after/ de la etapa 8 (DESIGN_SYSTEM.md §11)
+  screenshots/     # capturas before/ y after/ de la etapa 8 (DESIGN_SYSTEM.md §11) y production/ (etapa 11, README)
 .github/workflows/ci.yml
 ```
 
