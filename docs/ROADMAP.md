@@ -16,8 +16,8 @@ Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](A
 | 7 | Dashboard | Completada |
 | 8 | Experiencia de usuario | Completada |
 | 9 | QA y seguridad | Completada |
-| 10 | Publicación | Pendiente |
-| 11 | Entrega | Pendiente |
+| 10 | Publicación | Completada |
+| 11 | Entrega | Completada (preparada para entregar; formulario pendiente del usuario) |
 
 ---
 
@@ -191,7 +191,7 @@ Criterios de aceptación:
 
 **Rama**: `feature/10-production-deployment` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates). Antes de desplegar, la integración de `develop` en `main` (rama de producción) se hace solo con autorización explícita del usuario.
 
-**Estado**: criterios cumplidos (2026-12-07). Producción publicada en https://subscriptionhub-app.vercel.app (`main` = `d28a362`); documentación de producción y versión 1.0.0 en PASS de Testing (tarea 10.2, iteración 3). Pendiente con autorización del usuario: integrar la release en `main` y publicar el tag `v1.0.0`. Limitación conocida: correo de Auth sin SMTP propio (DEPLOYMENT §5.3).
+**Estado**: criterios cumplidos (2026-12-07). Producción publicada en https://subscriptionhub-app.vercel.app; documentación de producción y versión 1.0.0 en PASS de Testing (tarea 10.2, iteración 3), integradas en `main` con autorización del usuario (PR #38, `main` = `12a8f43`) y publicadas con el tag `v1.0.0`. Limitación conocida: correo de Auth sin SMTP propio (DEPLOYMENT §5.3).
 
 Criterios de aceptación:
 - [x] Repositorio en GitHub con código y archivos de agentes, sin secretos.
@@ -203,10 +203,12 @@ Criterios de aceptación:
 
 **Objetivo**: documentación final para la entrevista.
 
-**Rama**: `feature/11-delivery` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
+**Rama**: `feature/11-final-delivery` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates).
+
+**Estado**: criterios cumplidos (2026-12-07). Tarea 11.1 (documentación de entrega y capturas reales, Develop) y tarea 11.2 (auditoría de requisitos y verificación final, Testing) en `PASS` (revisión final, iteración 3). Proyecto **técnicamente preparado para entregar**; el formulario de entrega de Speed Paradigm **no se ha enviado**: lo envía el usuario. La integración de `develop` en `main` requiere su autorización explícita. Hallazgo M3 (marcador de fecha en inglés en una captura) aceptado como cosmético.
 
 Criterios de aceptación:
-- [ ] README con descripción, URL de producción, stack, instalación local, variables, scripts, pruebas y arquitectura multiagente.
-- [ ] `DEVELOPMENT_LOG.md` completo con todas las ejecuciones reales e informes en `docs/test-reports/`.
-- [ ] `ROADMAP.md` con todas las etapas cerradas.
-- [ ] Comprobaciones finales en verde.
+- [x] README con descripción, URL de producción, stack, instalación local, variables, scripts, pruebas y arquitectura multiagente.
+- [x] `DEVELOPMENT_LOG.md` completo con todas las ejecuciones reales e informes en `docs/test-reports/`.
+- [x] `ROADMAP.md` con todas las etapas cerradas.
+- [x] Comprobaciones finales en verde.

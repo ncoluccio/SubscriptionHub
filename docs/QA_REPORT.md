@@ -1,8 +1,106 @@
 # Informe de QA — SubscriptionHub
 
-Documento de pruebas mantenido por el agente **Testing**. Etapa 9 «Auditoría integral de calidad, seguridad y regresión» (issue #31). Este documento recoge la **auditoría inicial independiente (iteración 1)**, hecha antes de cualquier corrección de Develop, la **verificación independiente de las correcciones (iteración 2, §8)** y la **verificación de QA-014 con la regresión final (iteración 3, §9)**. Estados: VERIFIED → IN_PROGRESS → FIXED → VERIFIED / DEFERRED; solo Testing marca VERIFIED, y solo tras comprobarlo.
+Documento de pruebas mantenido por el agente **Testing**. El §0 es el **resumen ejecutivo final de la entrega** (etapa 11, issue #39). Las secciones §1–§9 corresponden a la etapa 9 «Auditoría integral de calidad, seguridad y regresión» (issue #31) y recogen la **auditoría inicial independiente (iteración 1)**, hecha antes de cualquier corrección de Develop, la **verificación independiente de las correcciones (iteración 2, §8)** y la **verificación de QA-014 con la regresión final (iteración 3, §9)**. Estados: VERIFIED → IN_PROGRESS → FIXED → VERIFIED / DEFERRED; solo Testing marca VERIFIED, y solo tras comprobarlo.
 
 Documentos relacionados: [SECURITY_REVIEW.md](SECURITY_REVIEW.md), [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md), informes de las iteraciones [1](test-reports/etapa-09-audit-iter-1.md), [2](test-reports/etapa-09-audit-iter-2.md) y [3](test-reports/etapa-09-audit-iter-3.md).
+
+## 0. Resumen ejecutivo final (etapa 11 · tarea 11.2 y revisión final · 07/12/2026)
+
+Consolidación de los **últimos resultados satisfactorios reales** de SubscriptionHub 1.0.0 (`main` = `origin/main` = tag `v1.0.0` = `12a8f43`), separados por entorno. Las cifras salen de ejecuciones con salida registrada (informes de Testing, `DEVELOPMENT_LOG.md` y `gh run view`); no se suman ejecuciones repetidas ni se cuentan las omitidas como pasadas. Las secciones §1–§9 son el histórico de la auditoría de la etapa 9 y se conservan sin cambios.
+
+> **Quality Gates finales de la etapa 11: en §0.5** (revisión final de Testing, 07/12/2026, rama `feature/11-final-delivery`, HEAD `14efcc4` + cambios sin commit de la etapa 11). §0.2 conserva la última batería completa anterior (etapa 10) como referencia histórica.
+
+### 0.1 Estado global
+
+| Ámbito | Estado | Fuente |
+|---|---|---|
+| Requisitos obligatorios de Speed Paradigm (R01–R17) | 16 PASS (R01–R16) + R-DOC PASS · 0 FAIL · PENDING: R17 (formulario, acción del usuario) | [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md) §1 |
+| Hallazgos de la auditoría de calidad y seguridad (etapa 9) | 14: 12 VERIFIED, 2 DEFERRED justificados (QA-011 acciones por etiqueta; QA-013 rendimiento móvil), 0 abiertos | §2 y §3 |
+| CI de `main` | Verde en los 3 jobs (run 47927900509) | §0.3 |
+| Producción | Accesible, segura y sin secretos expuestos (smoke sin cuenta demo 7/7, Testing); recorrido con la cuenta demo 17/17 (usuario) | §0.4 |
+
+### 0.2 Local (Windows 11, Node 24, Supabase local en Docker, Chromium de Playwright)
+
+Última batería completa en local: **Testing, tarea 10.1, iteración 2 (05/12/2026)**, sobre el código que se confirmó en `c9e40e7` (PR #35). Entre ese código y `main` (`12a8f43`) solo cambian la versión de `package.json`/`package-lock.json` (1.0.0), un comentario de `supabase/config.jsonc` y un spec de la smoke (`git diff c9e40e7 12a8f43 --stat -- src supabase tests …`): el código de la aplicación es el mismo. Informe: [etapa-10-deployment-iter-2.md](test-reports/etapa-10-deployment-iter-2.md).
+
+| Comprobación | Resultado | Ejecución |
+|---|---|---|
+| ESLint (`npm run lint`) | exit 0 | 10.1 iter. 2 (05/12); repetido en 10.2 iter. 3 (07/12, `d0d04ac` + cambios de documentación y versión) |
+| TypeScript (`npm run typecheck`) | exit 0 | Ídem |
+| Formato (`npm run format:check`) | exit 0 | Ídem |
+| Unitarias (`npm run test`) | 63 archivos, **1676** pasan | 10.2 iter. 3 (07/12) |
+| Cobertura (`npm run test:coverage`) | Sentencias 99,79 % · ramas 97,89 % · funciones 100 % · líneas 100 %; umbral global y de `src/lib/domain/` (90 %) cumplidos | 10.1 iter. 2 |
+| Base de datos (`db reset` + `npm run test:db`, pgTAP) | 7 migraciones + *seed*; **133** pruebas PASS | 10.1 iter. 2 |
+| Integración (`npm run test:integration`, RLS y restricciones) | 22 archivos, **404** pasan | 10.1 iter. 2 |
+| E2E (`npm run test:e2e`, build de producción en `:3201`, 2 *workers*) | **188/188**, 0 omitidas, 0 errores en el log del servidor | 10.1 iter. 2 |
+| Modo dev (`npm run test:dev`) | **9/9**, 0 errores ni *insights* de Next | 10.1 iter. 2 |
+| Build (`npm run build`) | exit 0 | 10.2 iter. 1 (07/12) |
+| Validación de variables de producción en el build | Falla como se espera con valores `http` o una clave `sb_secret_…`; pasa con valores https válidos; nunca imprime valores | 10.1 iter. 2 |
+| Auditoría de dependencias (`npm audit` y `--omit=dev`) | 0 vulnerabilidades | 10.1 iter. 2 |
+| Secretos (Gitleaks `git --all` y `dir`, `--redact`) | `git`: 40 commits, 1 coincidencia = falso positivo conocido `tests/unit/secret-redaction.test.ts:11`; `dir`: 56, todas en archivos ignorados (`.env*.local`, `.next/`) salvo ese falso positivo | **Etapa 11, esta tarea (07/12, HEAD `14efcc4`)** |
+| Lighthouse (buenas prácticas y accesibilidad) | 100/100 en `/login`, `/dashboard`, `/subscriptions` y `/payments` | Etapa 9 iter. 3 (§9.1); QA-013 (rendimiento móvil) DEFERRED |
+
+Subconjuntos ya incluidos en los totales anteriores (no se suman aparte):
+
+- **Seguridad**: `rls-security` (39 pruebas de integración: aislamiento entre usuarios, privilegios de columnas, pagos inmutables), adversariales de Testing (`testing-adversarial`, `-payments-`, `-categories-`, `-fetch-all-keyset-`), pgTAP de privilegios y E2E `testing-audit-security-headers` y `testing-iter2-edit-and-csp` (cabeceras y CSP sin violaciones).
+- **Concurrencia**: `payments-concurrency` (7) y `testing-audit-concurrency-and-api` (3) en integración; E2E `testing-stage10-stale-edit` (edición obsoleta y dos pestañas). Además, en 10.1 iter. 2 se repitió la regresión con `--repeat-each 5 --workers 2`: 15/15.
+- **Atomicidad y *rollback***: pgTAP `payments_register.test.sql` (la RPC de pago no deja escrituras parciales cuando falla) y `subscriptions_paid_periods_guard.test.sql`; integración `payments-management`.
+
+### 0.3 CI (GitHub Actions, `ubuntu-latest`, Supabase local en el runner)
+
+Datos obtenidos el 07/12/2026 con `gh run view <id> --json …` y `gh run view <id> --log`. Cada run ejecuta: `npm ci` (con auditoría), lint, typecheck, formato, unitarias, cobertura y build; Supabase desde cero, linter de BD, pgTAP, tipos al día e integración; E2E y `test:dev`.
+
+| Run | Evento | Commit | Resultado | Unitarias | Cobertura (sent./ramas/func./líneas) | pgTAP | Integración | E2E | `test:dev` | `npm ci` |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **47927900509** | `push` a `main` tras el PR #38 (21:53–22:02Z) | `12a8f43` (= `v1.0.0`, lo desplegado) | success, 3/3 jobs | 1676 | 99,79 / 97,89 / 100 / 100 | 133 PASS | 404 | 188 passed | 9 passed | 0 vulnerabilidades |
+| 47923917714 | `pull_request` #38 `develop` → `main` (21:31–21:52Z) | `c0e676e` | success, 3/3 jobs | 1676 | 99,79 / 97,89 / 100 / 100 | 133 PASS | 404 | 188 passed | 9 passed | 0 vulnerabilidades |
+| 47904672184 | `push` a `main` tras el PR #36 (19:52–20:05Z) | `d28a362` | success, 3/3 jobs | — (**) | — (**) | — (**) | — (**) | — (**) | — (**) | — (**) |
+
+(**) Solo he consultado el estado de los jobs (los 3 en success); las cifras de ese commit son anteriores a la versión 1.0.0 y las sustituye el run 47927900509. Los logs de los runs 47927900509 y 47923917714 no muestran pruebas omitidas, *flaky* ni fallidas en los resúmenes de Vitest y Playwright.
+
+### 0.4 Producción (https://subscriptionhub-app.vercel.app)
+
+Vercel Hobby (`fra1`), despliegue `READY` del commit `12a8f43`; Supabase `eu-central-1`. Todas las comprobaciones son **de solo lectura**; no se ha registrado ninguna cuenta ni modificado ningún dato.
+
+| Comprobación (07/12/2026) | Resultado |
+|---|---|
+| `SMOKE_BASE_URL=https://subscriptionhub-app.vercel.app npm run test:smoke` sin cuenta demo | exit 0: **7 pasan**, 10 omitidas (los recorridos con la cuenta demo: 1 de `production.spec.ts` y 9 de `testing-demo-tour.spec.ts`). Cubre acceso público sin Vercel Authentication, HTTPS + HSTS y redirección 308, cabeceras de seguridad sin `X-Powered-By`, rutas privadas → `/login`, 404 propia, ningún secreto en el HTML ni en el JS y consola sin violaciones de CSP ni errores en las pantallas públicas |
+| `curl` anónimo | `/login` 200; `/` y `/dashboard` 307 → `/login`; `/subscriptions` 307 → `/login?next=%2Fsubscriptions`; `/no-existe` 404; `http://` 308 → `https://`. La URL del despliegue concreto responde 302 a `vercel.com/sso-api` (protegida; se entrega el dominio de producción) |
+| Base de datos de producción (`supabase db query --read-only`) | Cuenta demo confirmada con 10 categorías, 9 suscripciones y 33 pagos; 1 usuario en total. La revisión de RLS, privilegios y triggers de producción se hizo en la etapa 10 ([etapa-10-release-iter-1.md](test-reports/etapa-10-release-iter-1.md)) |
+| Recorrido con la cuenta demo (`tests/smoke/testing-demo-tour.spec.ts` + el recorrido de `production.spec.ts`) | **17 passed (28,9 s)**, ejecutado por el usuario en su terminal con la cuenta demo (registrado en `DEVELOPMENT_LOG.md`, etapa 11). Testing no tiene la contraseña: lo contrastó con una consulta `--read-only` posterior (1 usuario, 10 categorías, 9 suscripciones, 33 pagos, 0 sesiones abiertas: sin escrituras y con el cierre de sesión efectivo) y ejecutó el mismo spec en local con la cuenta del *seed* (§0.5) |
+
+Limitación conocida de producción (documentada en el README y en `DEPLOYMENT.md` §5.3): sin SMTP propio no funcionan el registro con confirmación por correo ni la recuperación de contraseña; la cuenta demo, creada confirmada, no depende del correo.
+
+### 0.5 Quality Gates finales de la etapa 11 (revisión final de Testing, 07/12/2026)
+
+Rama `feature/11-final-delivery`, HEAD `14efcc4` (árbol = `main` = `v1.0.0` = `12a8f43`) más los cambios sin commit de la etapa 11: documentación, script de capturas, un comentario en `.env.example` y `supabase/seed.sql`, el texto de un error en `src/lib/supabase/env.ts` y los archivos de Testing. Windows 11, Node 24, Supabase local (Docker), Chromium de Playwright. Informe: [etapa-11-final-iter-1.md](test-reports/etapa-11-final-iter-1.md).
+
+| # | Comando | Código | Resultado real |
+|---|---|---|---|
+| 1 | Verificaciones Git | — | Rama correcta; `main` = `origin/main` = `12a8f43`; solo `.env.example` y `.env.test.example` versionados |
+| 2 | `npm ci` | 0 | 638 paquetes, 0 vulnerabilidades |
+| 3 | `npm run lint` | 0 | También repetido tras los últimos cambios de Testing |
+| 4 | `npm run typecheck` | 0 | Ídem |
+| 5 | `npm run format:check` | 0 | Ídem |
+| 6 | `npm run test` | 0 | 63 archivos, **1676** pasan (también repetido al final) |
+| 7 | `npm run test:coverage` | 0 | Sentencias 99,79 % · ramas 97,89 % · funciones 100 % · líneas 100 %; umbrales global y de `src/lib/domain/` cumplidos |
+| 8 | `npm audit` / `npm audit --omit=dev` | 0 / 0 | 0 vulnerabilidades |
+| 9 | `npx supabase db reset` | 0 | 7 migraciones + *seed* |
+| 10 | `npx supabase db lint --schema public --fail-on warning` | 0 | Sin errores |
+| 11 | `npm run test:db` (pgTAP) | 0 | 4 archivos, **133** pruebas, PASS |
+| 12 | `npm run test:integration` | 0 | 22 archivos, **404** pasan |
+| 13 | `npm run build` | 0 | — |
+| 14 | `E2E_BASE_URL=http://localhost:3201 npm run test:e2e` | 0 | **188 passed**, 0 omitidas; log del servidor: 0 errores |
+| 15 | `npm run test:dev` (sin otras suites en paralelo) | 0 | **9 passed**; 0 errores e *insights* de Next |
+| 16 | Instalación desde cero: `git clone` en una carpeta temporal → `npm ci` → `.env.local` con `API_URL`/`PUBLISHABLE_KEY` de `npx supabase status -o env` → `npm run build` → `next start -p 3303` | 0 | `/login` 200 y `/dashboard` 307 → `/login`. Se borró la copia al terminar |
+| 17 | `SMOKE_BASE_URL=http://localhost:3303 SMOKE_DEMO_EMAIL=ana@example.test SMOKE_DEMO_PASSWORD=<del seed local> npm run test:smoke` (contra esa instalación) | 0 | **16 passed, 1 skipped** (HTTPS/HSTS, solo aplicable a la URL pública); incluye los 9 pasos de `testing-demo-tour.spec.ts` |
+| 18 | `SMOKE_BASE_URL=https://subscriptionhub-app.vercel.app npm run test:smoke` (sin cuenta demo) | 0 | 7 passed, 10 skipped (recorridos con la cuenta demo, que el usuario ejecutó con 17/17) |
+| 19 | Gitleaks `git --log-opts=--all` / `dir` (`--redact`) | 1 / 1 | `git`: 40 commits, 1 coincidencia = falso positivo conocido `tests/unit/secret-redaction.test.ts:11`. `dir`: 78, todas en archivos ignorados (`.next/` 75, `.env.local` 1, `.env.test.local` 1) salvo ese falso positivo; ninguna en `docs/screenshots/` ni en los documentos nuevos |
+| 20 | Enlaces internos (comprobador de Testing, 63 `.md`, archivos y anclas) y Mermaid (4 diagramas, Mermaid 11.17.2 en Chromium) | 0 | 0 enlaces rotos; 4 diagramas válidos |
+
+Al terminar: BD local en estado de *seed* (`db reset`: 2 usuarios; 20 categorías, 13 suscripciones y 13 pagos) y ningún servidor en marcha.
+**Iteración 2 de la revisión final (07/12/2026)**: Develop corrigió M1 y M2 (cifras «hasta la etapa 10», fila de la smoke del README con 17/17 y referencias de `.env.test.example` y `playwright.screenshots.config.ts`); M3 (marcador `dd/mm/yyyy` en `06-payments.png`) aceptado por el Orchestrator como cosmético. Cambios solo de documentación y comentarios, sin código ejecutable nuevo: `format:check`, `lint` y `typecheck` → 0; enlaces internos (64 `.md`) → 0 rotos; Mermaid → 4/4 válidos. Las filas 2 y 6–19 no se repiten por ese motivo (sus resultados de la iteración 1 siguen vigentes); las 3–5 y 20 sí. Informe: [etapa-11-final-iter-2.md](test-reports/etapa-11-final-iter-2.md).
+**Iteración 3 de la revisión final (07/12/2026)**: Develop corrigió M4 y M5 (`DEPLOYMENT.md` §10: la suite tiene 17 tests, 7 sin sesión y 10 con la cuenta demo; `PRODUCTION_CHECKLIST.md` §10: filas de la etapa 10 fechadas y fila nueva de la etapa 11). Recuento verificado por Testing con `playwright test --config playwright.smoke.config.ts --list` → 17 tests en 3 archivos (`production.spec.ts` 6 + 1, `testing-console.spec.ts` 1, `testing-demo-tour.spec.ts` 9). Solo cambiaron esos dos documentos; `format:check` y `lint` → 0; enlaces (65 `.md`) → 0 rotos. Informe: [etapa-11-final-iter-3.md](test-reports/etapa-11-final-iter-3.md).
 
 ## 1. Alcance, metodología y entorno
 

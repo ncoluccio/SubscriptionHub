@@ -12,7 +12,7 @@
  * dashboard, suscripciones, categorías y pagos, a 1440 y 375 px, en claro y oscuro (el
  * tema se fija con `prefers-color-scheme`, que es el tema por defecto «Sistema»). Solo
  * contra un servidor local: inicia sesión con la cuenta ficticia del seed
- * (`ana@example.test`, contraseña documentada en README.md).
+ * (`ana@example.test`, contraseña documentada en docs/LOCAL_DEVELOPMENT.md).
  */
 import { mkdirSync } from "node:fs";
 import path from "node:path";

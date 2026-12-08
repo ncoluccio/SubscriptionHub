@@ -301,9 +301,9 @@ npm run test:smoke
 Remove-Item Env:SMOKE_DEMO_EMAIL, Env:SMOKE_DEMO_PASSWORD
 ```
 
-La suite tiene 8 tests: 7 sin sesión (incluido `tests/smoke/testing-console.spec.ts`, que comprueba que `/login`, `/register`, `/forgot-password` y el cambio de tema no registran violaciones de CSP ni errores de consola, sin enviar formularios) y 1 con la cuenta demo.
+La suite tiene 17 tests: 7 sin sesión (6 de `tests/smoke/production.spec.ts` y `tests/smoke/testing-console.spec.ts`, que comprueba que `/login`, `/register`, `/forgot-password` y el cambio de tema no registran violaciones de CSP ni errores de consola, sin enviar formularios) y 10 con la cuenta demo (1 de `production.spec.ts` y 9 de `tests/smoke/testing-demo-tour.spec.ts`, etapa 11).
 
-Resultados en producción (07/12/2026): con la suite de 7 tests (antes del test de consola), sin la cuenta demo 6 passed y 1 skipped (el recorrido de la demo) y con la cuenta demo 7 passed; los datos de la cuenta demo no cambiaron (la suite es de solo lectura). Con la suite de 8 tests, sin la cuenta demo: 7 passed y 1 skipped.
+Resultados en producción (07/12/2026): con la suite de 7 tests (antes del test de consola), sin la cuenta demo 6 passed y 1 skipped (el recorrido de la demo) y con la cuenta demo 7 passed; los datos de la cuenta demo no cambiaron (la suite es de solo lectura). Con la suite de 8 tests, sin la cuenta demo: 7 passed y 1 skipped. Etapa 11 (suite de 17 tests, ampliada por Testing con `tests/smoke/testing-demo-tour.spec.ts`): con la cuenta demo, 17 passed; sin ella, 7 passed y 10 skipped ([DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md)).
 
 Además, a mano: consola del navegador sin violaciones de CSP en login, registro, dashboard (gráficos), suscripciones, pagos, categorías y cambio de tema; y prueba en Firefox y Safari (login, dashboard y cambio de tema; las operaciones de escritura, solo con una cuenta de prueba propia).
 
