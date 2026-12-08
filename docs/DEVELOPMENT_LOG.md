@@ -715,3 +715,21 @@ Comandos: commit `df80ff3` «docs: entrega final del proyecto (etapa 11)» (`Ref
 ### 2026-12-07 · Orchestrator · Integración de la etapa 11 en `develop` (PR #40) y en `main` (PR #41)
 Comandos: CI run 47952360849 sobre `89cfefd` (con la entrada del log) → success; `gh pr merge 40 --merge` → `develop` = `18c829e`. **Autorización explícita del usuario** para `develop → main`: PR #41; CI `pull_request` run 47954111913 y CI `push` run 47953997621 sobre `18c829e` → success (3 jobs); `gh pr merge 41 --merge` → `main` = `2dda324`; CI `push` run 47955685724 sobre `main` → success (3 jobs). Vercel: nuevo despliegue de producción `● Ready` (27 s) con alias `subscriptionhub-app.vercel.app`; `curl` → `/login` 200, `/dashboard` 307 → `/login`; `SMOKE_BASE_URL=<producción> npm run test:smoke` → 7 passed, 10 skipped (sin cuenta demo). `curl` anónimo a `raw.githubusercontent.com/.../main/` → 200 para README, CLAUDE.md, `.claude/agents/{develop,testing}.md`, AGENT_WORKFLOW, AGENT_EVIDENCE, DELIVERY, INTERVIEW_GUIDE y capturas. Tag `v1.0.0` sin cambios (`12a8f43`). Issue #39 cerrada con comentario.
 Estado: **técnicamente preparado para entregar**; **formulario de entrega de Speed Paradigm no enviado** (lo envía el usuario).
+
+### 2026-12-08 · Issue #34 · Develop · Iteración 1 · Rama `fix/updated-at-microseconds`
+Resultado: LISTO PARA REVISIÓN. `src/features/subscriptions/latest.ts`: nueva `timestampMicros` (comparación de `updated_at` con precisión de microsegundos) usada por `isNewer`; 9 tests unitarios nuevos (2 fallan con la implementación anterior, comprobado).
+Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1685 passed; `test:coverage` → 0 (99,79 % sentencias).
+
+### 2026-12-08 · Issue #34 · Testing · Iteración 1
+Veredicto: **FAIL** (informe: `docs/test-reports/fix-34-updated-at-iter-1.md`). H1 [mayor] cadenas con doble fracción (`…21.123.456Z`) aceptadas como válidas cuando `Date.parse` las rechaza (regresión del criterio de validez); H2 [menor] límite de enteros seguros (~año 2255), sin acción. Tests de regresión de H1 añadidos por Testing.
+Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1686 passed, 2 failed (H1); `db reset` → 0; `test:integration` → 404 passed; `build` → 0; `npm audit --omit=dev` → 0. **E2E no válido**: la fila «140 passed, exit 0» del informe es incorrecta (exit de `tail`, resumen recortado y un `build` lanzado en paralelo); anulada y repetida en la iteración 2 (ver abajo).
+Verificación de rutas de Testing: hashes → `tests/unit/subscription-latest.test.ts`, `docs/test-reports/fix-34-updated-at-iter-1.md` → OK.
+
+### 2026-12-08 · Issue #34 · Develop · Iteración 2
+Resultado: LISTO PARA REVISIÓN. H1 corregido (validación previa de la cadena completa con `Date.parse` y patrón que solo admite zona horaria tras la fracción); H2 documentado en el comentario.
+Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1688 passed; `test:coverage` → 0 (99,69 % sentencias).
+
+### 2026-12-08 · Issue #34 · Testing · Iteración 2
+Veredicto: **PASS** (informe: `docs/test-reports/fix-34-updated-at-iter-2.md`). H1 resuelto; sin hallazgos nuevos; 2 tests adicionales de casos límite.
+Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1690 passed; `test:coverage` → 99,69 / 97,79 / 100 / 100 (`lib/domain` 99,16 / 94,28); `db reset` → 0; `test:integration` → 404 passed; `build` → 0; `playwright test --list` → 188 tests in 24 files; `test:e2e` (puerto 3201, sin nada en paralelo) → **188 passed (4.9 m)**, exit 0; `npm audit --omit=dev` → 0.
+Verificación de rutas de Testing: hashes → `tests/unit/subscription-latest.test.ts`, `docs/test-reports/fix-34-updated-at-iter-2.md` → OK.
