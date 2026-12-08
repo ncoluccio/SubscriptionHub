@@ -656,3 +656,55 @@ Comandos: hashes → solo `docs/test-reports/etapa-10-release-iter-3.md` → OK;
 
 ### 2026-12-07 · Orchestrator · Integración de `feature/10-production-release` (PR #37)
 Comandos: `git diff --cached` → sin secretos, credenciales demo ni ref del proyecto; Gitleaks `--staged` → no leaks found; commit `f8c8e94` «docs: documentar producción y publicar la versión 1.0.0 (etapa 10)» (`Refs #33`); `git push -u origin feature/10-production-release` → OK; PR #37 → `develop`; CI run 47914492362 sobre `f8c8e94` → success (quality ✓; integración ✓; E2E ✓ 188 passed). «Solo `main` despliega» verificado: tras el push de la rama, `npx vercel ls subscriptionhub-app` sigue mostrando un único despliegue (producción, de `main`); `vercel.json` impide los despliegues de otras ramas.
+
+### 2026-12-07 · Orchestrator · Integración de `feature/10-production-release` (PR #37, merge) y release 1.0.0
+Comandos: CI run 47916663948 sobre `1859fcd` (con la entrada del log) → success; `gh pr merge 37 --merge` → `develop` = `c0e676e`. **Autorización explícita del usuario** para el PR `develop → main` y el tag: PR #38; CI `pull_request` run 47923917714 sobre `c0e676e` → success (3 jobs) y CI `push` run 47918768842 sobre `develop` → success; `gh pr merge 38 --merge` → `main` = `12a8f43`. Vercel: nuevo despliegue de producción `● Ready` (23 s) con alias `subscriptionhub-app.vercel.app` y la línea de validación de variables en el log; `SMOKE_BASE_URL=<producción> npm run test:smoke` → 7 passed, 1 skipped (sin cuenta demo). `git tag -a v1.0.0 12a8f43` (versión 1.0.0 en `package.json`) y `git push origin v1.0.0` → publicado. Issue #33 cerrada con comentario. Issue #34 (H4, menor) abierta.
+
+### 2026-12-07 · Orchestrator · Etapa 11 — preparación
+Comandos: `git status` → limpio; `git fetch --tags` → `origin/main` = `12a8f43` (tag `v1.0.0`), `origin/develop` = `c0e676e`; `git log origin/develop..origin/main` → solo los merge commits de integración en `main` (`04cda6f`, `d28a362`, `12a8f43`), `git diff --stat origin/develop origin/main` → vacío (mismo contenido); PRs abiertos: ninguno; issues abiertas: #34 (menor). `git switch -c feature/11-final-delivery develop`; `git merge --no-ff origin/main` → merge sin cambios de contenido que incorpora a la rama la historia de `main` (sincronización segura, sin force push ni reescritura).
+
+### 2026-12-07 · Etapa 11 · Tarea 11.2 · Testing · Iteración 1 · Rama `feature/11-final-delivery`
+Veredicto (auditoría de requisitos): **PASS** (informe: `docs/test-reports/etapa-11-audit-iter-1.md`). Ejecutada en paralelo con Develop (tarea 11.1), sin `build`, E2E, integración ni `db reset` para no interferir.
+Comandos: `gh repo view` → PUBLIC; `gh run view` 47904672184, 47923917714 (PR #38) y 47927900509 (push a `main` `12a8f43`) → success (1676 unitarias, cobertura 99,79 % líneas, pgTAP 133, integración 404, E2E 188, `test:dev` 9, 0 vulnerabilidades); `curl` anónimo a producción y a GitHub (repo y Markdown de agentes → 200); `vercel api` (GET) → nextjs, 24.x, `fra1`, plan hobby; `supabase projects list` / `db query --read-only` → cuenta demo confirmada, 10/9/33; Gitleaks git/dir → solo el falso positivo conocido; `typecheck` → 0; `test:smoke` sin cuenta demo → 7 passed, 10 skipped.
+Resultado: `REQUIREMENTS_TRACEABILITY.md` §1–§3 (R01–R17: 15 PASS, 0 FAIL, 3 PENDING justificados: R15 login demo, R17 formulario, R-DOC README final); `QA_REPORT.md` §0 resumen ejecutivo (local/CI/producción); nuevo `tests/smoke/testing-demo-tour.spec.ts` (9 pruebas de solo lectura con la cuenta demo).
+Hallazgos menores: H1 spec demo no ejecutado con sesión; H2 plan Free de Supabase sin confirmación por CLI (evidencia indirecta `entitlement_required`); H3 cambios de Develop fuera del alcance listado (`src/lib/supabase/env.ts`, `supabase/seed.sql`, `.env.example`) a revisar; H4 `main` local desactualizado → `git fetch origin main:main` → `12a8f43`.
+
+### 2026-12-07 · Etapa 11 · Tarea 11.1 · Develop · Iteración 1 · Rama `feature/11-final-delivery`
+Resultado: LISTO PARA REVISIÓN.
+Comandos: lint/typecheck/format:check → 0; `npm run test` → 63 archivos, 1676 passed; `test:coverage` → 0 (99,79 % líneas); `build` → 0; script de capturas sin variables → falla limpio («Falta SMOKE_BASE_URL…»); listas de E2E/smoke/dev sin el script de capturas. No ejecutados: `test:integration`, `test:e2e`, `test:db`, `test:dev` (para no interferir con Testing en paralelo; quedan para la revisión final).
+Notas: README reescrito (agentes con Mermaid, arquitectura, ER, testing con origen de cada cifra, credenciales en privado); `docs/LOCAL_DEVELOPMENT.md` (contenido detallado del README anterior); `AGENT_WORKFLOW.md` revisado (§3 uso real de subagentes); nuevos `AGENT_EVIDENCE.md` (5 casos reales: etapa 3 H1, etapa 6 H1, etapa 9 QA-001 y QA-014, etapa 10 H1), `PROJECT_SUMMARY.md`, `ARCHITECTURAL_DECISIONS.md` (14), `INTERVIEW_GUIDE.md`, `DELIVERY.md`; script de capturas de solo lectura (`playwright.screenshots.config.ts`, `tests/screenshots/capture-production.spec.ts`, `npm run screenshots:production`); ajustes menores en ARCHITECTURE, DESIGN_SYSTEM, `.env.example` (comentario), `src/lib/supabase/env.ts` (texto del mensaje de error) y comentario de `supabase/seed.sql`. Orchestrator: ROADMAP etapa 11 → rama `feature/11-final-delivery`.
+
+### 2026-12-07 · Orchestrator · Etapa 11 — capturas reales y recorrido de la cuenta demo en producción
+Acciones del usuario: ejecutó en su terminal un script temporal (fuera del repositorio) que pide la contraseña demo con `Read-Host -AsSecureString` y define las variables `SMOKE_*` solo en ese proceso.
+Comandos: `npm run screenshots:production` → 1 passed, 8 PNG en `docs/screenshots/production/` (33–161 KB); `npm run test:smoke` con la cuenta demo → **17 passed (28.9 s)** (incluye `tests/smoke/testing-demo-tour.spec.ts`: URL de producción, dashboard, suscripciones, categorías, pagos, consola sin CSP en privadas, modo oscuro, móvil 390 px, cierre de sesión y rutas protegidas). `db query --read-only` → 1 usuario, 10 categorías, 9 suscripciones, 33 pagos, última modificación = carga del script demo (sin escrituras).
+Ajuste: `07-register-payment-dialog.png` mostraba la fecha del `<input type="date">` en formato en-US (Chromium usa el idioma de la interfaz, no el `locale` del contexto); Develop añadió `--lang=es-ES` a `playwright.screenshots.config.ts` (typecheck/lint/format → 0; README: 93 enlaces relativos sin roturas); el usuario repitió `npm run screenshots:production` → 1 passed, fecha `08/12/2026`.
+
+### 2026-12-07 · Etapa 11 · Revisión final · Testing · Iteración 1 · Rama `feature/11-final-delivery`
+Veredicto: **PASS** (informe: `docs/test-reports/etapa-11-final-iter-1.md`).
+Comandos: `npm ci` → 0 (0 vulnerabilidades); `lint`/`typecheck`/`format:check` → 0; `test` → 63 archivos, 1676 passed; `test:coverage` → 99,79 / 97,89 / 100 / 100; `npm audit` y `npm audit --omit=dev` → 0; `supabase db reset` → 0; `db lint --fail-on warning` → 0; `test:db` → pgTAP 133 PASS; `test:integration` → 22 archivos, 404 passed; `build` → 0; `test:e2e` (puerto 3201) → 188 passed; `test:dev` → 9 passed; instalación desde un clon limpio (`npm ci`, `build`, `next start -p 3303`) → `/login` 200, `/dashboard` 307; `test:smoke` contra esa instalación con la cuenta ficticia del seed → 16 passed, 1 skipped (HTTPS); `test:smoke` contra producción sin cuenta demo → 7 passed, 10 skipped; `db query --read-only` → 1/10/9/33 y 0 sesiones; `curl` anónimo + `gh repo view` → 200, PUBLIC; Gitleaks historial y directorio → solo el falso positivo conocido (`tests/unit/secret-redaction.test.ts:11`) y archivos ignorados; comprobador de enlaces (64 `.md`) → 0 rotos; Mermaid (4 diagramas) → 0 errores; 8 capturas revisadas → sin datos sensibles.
+Hallazgos menores: M1 cifras «37 revisiones» sin alcance y fila de smoke desactualizada; M2 dos referencias a secciones del README; M3 marcador `dd/mm/yyyy` en inglés en `06-payments.png` → **aceptado por el Orchestrator como cosmético** (corregirlo exigiría repetir las capturas con la contraseña demo).
+Verificación de rutas de Testing: hashes → `docs/QA_REPORT.md`, `docs/REQUIREMENTS_TRACEABILITY.md`, `docs/test-reports/etapa-11-{audit,final}-iter-1.md`, `tests/helpers/test-env.ts`, `tests/visual/capture.mts` (solo comentarios) → OK.
+
+### 2026-12-07 · Etapa 11 · Revisión final · Develop · Iteración 2
+Resultado: LISTO PARA REVISIÓN. M1 (cifras con alcance «hasta la etapa 10»; smoke 17 passed con demo, 7/10 sin ella) y M2 corregidos en README, AGENT_WORKFLOW, PROJECT_SUMMARY, DELIVERY, INTERVIEW_GUIDE, ARCHITECTURAL_DECISIONS, DEPLOYMENT, `.env.test.example` y comentario de `playwright.screenshots.config.ts`.
+Comandos: `format:check` → 0; `lint` → 0; enlaces de los 7 `.md` modificados → 180, 0 rotos.
+
+### 2026-12-07 · Etapa 11 · Revisión final · Testing · Iteración 2
+Veredicto: **PASS** (informe: `docs/test-reports/etapa-11-final-iter-2.md`). Sin cambios en código ejecutable (diff de `src/`, `seed.sql`, `package.json` idéntico a la iteración 1), por lo que los resultados de la suite de la iteración 1 siguen vigentes.
+Comandos: `format:check`/`lint`/`typecheck` → 0; enlaces (65 `.md`) → 0 rotos; Mermaid → 0 errores; recuento de `docs/test-reports/` → 37 informes hasta la etapa 10 (11 FAIL / 26 PASS).
+Hallazgos menores: M4 `DEPLOYMENT.md` §10 con «8 tests»; M5 tabla de smoke de `PRODUCTION_CHECKLIST.md` sin fecha.
+Verificación de rutas de Testing: hashes → `docs/QA_REPORT.md`, `docs/REQUIREMENTS_TRACEABILITY.md`, `docs/test-reports/etapa-11-final-iter-2.md` → OK.
+
+### 2026-12-07 · Etapa 11 · Revisión final · Develop · Iteración 3
+Resultado: LISTO PARA REVISIÓN. M4 y M5 corregidos (`docs/DEPLOYMENT.md`, `docs/PRODUCTION_CHECKLIST.md`); recuento con `playwright test --config playwright.smoke.config.ts --list` → 17 tests (7 sin sesión, 10 con la cuenta demo).
+Comandos: `format:check` → 0; `lint` → 0; enlaces → 0 rotos.
+
+### 2026-12-07 · Etapa 11 · Revisión final · Testing · Iteración 3
+Veredicto: **PASS** (informe: `docs/test-reports/etapa-11-final-iter-3.md`). Sin hallazgos abiertos.
+Comandos: `--list` → 17 tests in 3 files; `format:check`/`lint` → 0; enlaces (66 `.md`) → 0 rotos; solo cambiaron los dos documentos.
+Verificación de rutas de Testing: hashes → `docs/QA_REPORT.md`, `docs/REQUIREMENTS_TRACEABILITY.md`, `docs/test-reports/etapa-11-final-iter-3.md` → OK.
+
+### 2026-12-07 · Orchestrator · Cierre de la etapa 11
+ROADMAP: etapas 0–11 completadas; etapa 10 actualizada (release integrada en `main`, tag `v1.0.0`).
+Comandos: `git diff --cached` (grep de ref, claves, JWT, tokens y contraseñas) → solo menciones textuales; Gitleaks `--staged` → no leaks found.
+Estado de la entrega: **técnicamente preparado para entregar** (producción, cuenta demo, repositorio público y documentación verificados). **Formulario de entrega de Speed Paradigm: no enviado** — lo envía el usuario, junto con las respuestas a las cuatro preguntas y las credenciales demo por vía privada. La integración de `develop` en `main` queda sujeta a su autorización explícita.

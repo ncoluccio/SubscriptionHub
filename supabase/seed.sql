@@ -5,7 +5,7 @@
 -- Nunca se aplica en producción: `supabase db push` no ejecuta el seed salvo con
 -- `--include-seed`, que está prohibido en este proyecto (docs/ARCHITECTURE.md §9).
 --
--- Usuarios ficticios (contraseña común documentada en README.md):
+-- Usuarios ficticios (contraseña común documentada en docs/LOCAL_DEVELOPMENT.md):
 --   ana@example.test    / subscriptionhub-demo
 --   bruno@example.test  / subscriptionhub-demo
 --

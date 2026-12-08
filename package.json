@@ -18,7 +18,8 @@
     "test:smoke": "playwright test --config playwright.smoke.config.ts",
     "db:types": "supabase gen types typescript --local --schema public > src/types/database.ts && prettier --write src/types/database.ts",
     "test:db": "supabase test db",
-    "screenshots": "node tests/visual/capture.mts"
+    "screenshots": "node tests/visual/capture.mts",
+    "screenshots:production": "playwright test --config playwright.screenshots.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
