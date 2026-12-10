@@ -135,7 +135,8 @@ export async function updatePassword(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { ok: false, error: AUTH_ERROR_MESSAGES.linkInvalid };
+  // Una sesión demo (usuario anónimo, etapa 12) no es una sesión de recuperación.
+  if (!user || user.is_anonymous) return { ok: false, error: AUTH_ERROR_MESSAGES.linkInvalid };
 
   const { error } = await supabase.auth.updateUser({ password: validation.data.password });
   if (error) return { ok: false, error: getAuthErrorMessage(error, "resetPassword") };

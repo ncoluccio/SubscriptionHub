@@ -55,6 +55,8 @@ export default defineConfig({
         "src/lib/security-headers.ts",
         // Etapa 10: variables del build de producción de Vercel que comprueba next.config.ts.
         "src/lib/production-env.ts",
+        // Etapa 12: modo demo (textos, nombre visible y traducción de errores).
+        "src/features/demo/messages.ts",
       ],
       reporter: ["text", "html"],
       // Umbral global (todos los archivos incluidos) y, además, por módulo (QA-010, RNF-05): la

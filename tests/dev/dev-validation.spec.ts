@@ -184,6 +184,44 @@ test.describe("Modo dev: rutas sin errores ni insights de Next.js", () => {
     await consoleWatch.settle();
   });
 
+  // Testing etapa 12 (iteración 1): la sesión demo (anónima) pasa por la Server Action
+  // `startDemo` con redirección, el layout privado con el aviso de modo demo y el cierre de
+  // sesión con `next=register`; nada de eso lo recorría el modo dev.
+  test("sesión demo: «Probar demo», rutas privadas con el aviso y «Crear una cuenta» (etapa 12)", async ({
+    page,
+    consoleWatch,
+  }) => {
+    await page.goto("/login");
+    await expectHeading(page, "Iniciar sesión");
+    await consoleWatch.settle();
+
+    await page.getByRole("button", { name: "Probar demo" }).click();
+    await expect(page).toHaveURL(/\/dashboard$/, { timeout: 60_000 });
+    await expectHeading(page, "Dashboard");
+    await expect(page.getByRole("region", { name: "Modo demo" })).toBeVisible();
+    await consoleWatch.settle();
+
+    const sidebar = page.getByRole("navigation", { name: "Navegación principal" });
+    for (const { path, heading, link } of [...PRIVATE_PAGES.slice(1), ...PRIVATE_PAGES.slice(0, -1).reverse()]) {
+      await sidebar.getByRole("link", { name: link }).click();
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
+      await expectHeading(page, heading);
+      await expect(page.getByRole("region", { name: "Modo demo" })).toBeVisible();
+      await consoleWatch.settle();
+    }
+
+    // Una sesión demo no es una sesión de recuperación.
+    await page.goto("/reset-password");
+    await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+    await consoleWatch.settle();
+
+    await page.goto("/dashboard");
+    await page.getByRole("region", { name: "Modo demo" }).getByRole("button", { name: "Crear una cuenta" }).click();
+    await expect(page).toHaveURL(/\/register$/);
+    await expectHeading(page, "Crear cuenta");
+    await consoleWatch.settle();
+  });
+
   test("con sesión: categorías con búsqueda en la URL, diálogos y Server Actions (etapa 4)", async ({
     page,
     consoleWatch,

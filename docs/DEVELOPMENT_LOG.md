@@ -736,3 +736,26 @@ Verificación de rutas de Testing: hashes → `tests/unit/subscription-latest.te
 
 ### 2026-12-08 · Orchestrator · Integración de `fix/updated-at-microseconds` (PR #43)
 Comandos: `git diff --cached` → sin secretos; Gitleaks `--staged` → no leaks found; commit `4b13008` «fix: comparar updated_at con precisión de microsegundos» (`Closes #34`); `git push -u origin fix/updated-at-microseconds` → OK; PR #43 → `develop`; CI run 48175810823 sobre `4b13008` → success (3 jobs).
+
+### 2026-12-10 · Orchestrator · Etapa 12 — preparación
+Petición del usuario: modo demo para portafolio (opción «usuario temporal anónimo»). Comandos: `git switch -c feature/12-demo-mode` desde `develop` (`9937b79`); `gh issue create` → #45; ROADMAP: etapa 12 con criterios. Publicación en producción excluida hasta autorización del usuario (después de la evaluación de Speed Paradigm).
+
+### 2026-12-10 · Etapa 12 · Develop · Iteración 1 · Rama `feature/12-demo-mode`
+Resultado: LISTO PARA REVISIÓN. Migración `20261210120000_demo_mode.sql` (`public.create_demo_data()` SECURITY DEFINER solo para anónimos, idempotente; `private.purge_expired_demo_users()` sin permisos de API; tarea `pg_cron` horaria); `config.jsonc` (anónimos activos, `rate_limit.anonymous_users` 300 en local); `src/features/demo/` (Server Action `startDemo`, botón «Probar demo», aviso de modo demo); ajustes en login/registro, layout privado, menú de usuario, cierre de sesión (`next=register`) y recuperación de contraseña; tests pgTAP (40), integración (16), E2E (9) y unitarios; documentación (README, ARCHITECTURE D19/§15, ADR-15, DEPLOYMENT §15 no aplicada, SECURITY_REVIEW §12).
+Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1729 passed; `test:coverage` → 0; `db reset` → 0; `db lint` → sin errores; `test:db` → 173 PASS; `test:integration` → 420 passed; `build` → 0; `test:e2e` 1.ª ejecución → 196 passed, 1 failed (test de Testing que exige un único `form` en `/login`; corregido en el código, botón `type="button"`), 2.ª ejecución → 197 passed, exit 0; `test:dev` → 9 passed.
+
+### 2026-12-10 · Etapa 12 · Testing · Iteración 1
+Veredicto: **PASS** (informe: `docs/test-reports/etapa-12-demo-iter-1.md`).
+Comandos: `npm ci` → 0; `lint`/`typecheck`/`format:check` → 0; `test` → 1729 passed; `test:coverage` → 0; `db reset` → 0; `db lint --fail-on warning` → 0; tipos regenerados idénticos; `test:db` → 173 PASS; `test:integration` → 420 passed; `build` → 0; `test:e2e` (puerto 3201) → 207 passed (10 nuevos de Testing en `demo-security.spec.ts`); `test:dev` → 10 passed; `npm audit --omit=dev` → 0; Gitleaks (dir, 36 archivos) → sin fugas.
+Hallazgos menores: H1 límite de tasa de anónimos contado contra la IP de Vercel (abuso → demo sin servicio una hora) → **aceptado por el Orchestrator como riesgo conocido**, decisión (mantener / sesión desde el cliente / CAPTCHA) antes de publicar; H2 comentario de la migración cita un archivo inexistente; H3 `main` local desactualizado → `git fetch origin main:main` → `47078d0`.
+Verificación de rutas de Testing: hashes → `tests/e2e/demo-security.spec.ts`, `tests/dev/dev-validation.spec.ts`, `docs/TESTING_GUIDELINES.md`, `docs/SECURITY_REVIEW.md`, `docs/test-reports/etapa-12-demo-iter-1.md` → OK.
+
+### 2026-12-10 · Etapa 12 · Develop · Iteración 2
+Resultado: LISTO PARA REVISIÓN. H2 corregido (solo comentario); H1 documentado como riesgo conocido y decisión pendiente en README y DEPLOYMENT §15.
+Comandos: `db reset` → 0; `test:db` → 173 PASS; `format:check` → 0; `lint` → 0.
+
+### 2026-12-10 · Etapa 12 · Testing · Iteración 2
+Veredicto: **PASS** (informe: `docs/test-reports/etapa-12-demo-iter-2.md`). SQL idéntico salvo comentarios; documentación coherente con SECURITY_REVIEW §12. Sin código ejecutable cambiado: siguen vigentes los resultados de la iteración 1.
+Comandos: `format:check`/`lint`/`typecheck` → 0; `db reset` → 0; `test:db` → 173 PASS; enlaces (4 `.md`) → 107, 0 rotos.
+Observaciones menores sin cambios: matiz de «tope global» (Vercel puede salir por varias IP) y de la alternativa (a) (sin tope total), recogidos en SECURITY_REVIEW §12.
+Verificación de rutas de Testing: hashes → solo `docs/test-reports/etapa-12-demo-iter-2.md` → OK.

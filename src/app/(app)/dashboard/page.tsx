@@ -40,7 +40,9 @@ export default async function DashboardPage() {
   const user = await requireUser(DASHBOARD_PATH);
   // «Hoy» en Europe/Madrid (RN-08), una sola vez por petición y tras leer la sesión.
   const today = todayInMadrid();
-  const header: HeaderInfo = { greeting: greetingName(user.email), todayLabel: formatLongDate(today), today };
+  // En una sesión demo (anónima, sin email) el saludo es solo «Hola.».
+  const greeting = user.isAnonymous ? null : greetingName(user.email);
+  const header: HeaderInfo = { greeting, todayLabel: formatLongDate(today), today };
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
