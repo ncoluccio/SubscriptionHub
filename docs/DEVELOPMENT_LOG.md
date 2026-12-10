@@ -759,3 +759,26 @@ Veredicto: **PASS** (informe: `docs/test-reports/etapa-12-demo-iter-2.md`). SQL 
 Comandos: `format:check`/`lint`/`typecheck` → 0; `db reset` → 0; `test:db` → 173 PASS; enlaces (4 `.md`) → 107, 0 rotos.
 Observaciones menores sin cambios: matiz de «tope global» (Vercel puede salir por varias IP) y de la alternativa (a) (sin tope total), recogidos en SECURITY_REVIEW §12.
 Verificación de rutas de Testing: hashes → solo `docs/test-reports/etapa-12-demo-iter-2.md` → OK.
+
+### 2026-12-10 · Orchestrator · CI del PR #46 (primer intento)
+Comandos: commit `fe802e4` «feat: modo demo con usuario temporal anónimo (etapa 12)» (`Refs #45`; Gitleaks `--staged` → no leaks found); PR #46 → `develop`; CI run 48626097319 → **failure**: quality ✓, integración ✓, E2E «204 passed, 3 flaky» → exit 1 por `failOnFlakyTests` (`demo.spec.ts:127` oscuro y `ux.spec.ts:354` claro/oscuro: `color-contrast: .border-border`); el runner se apagó después. Se devuelve a Develop como FAIL.
+
+### 2026-12-10 · Etapa 12 · Develop · Iteración 3
+Resultado: LISTO PARA REVISIÓN. Causa reproducida (spec temporal, CPU ×8 por CDP: 2/10 fallos): «Probar demo» desactivado hasta hidratar con `disabled:opacity-50` + transición; axe medía el contraste a mitad de la transición. Corrección en `demo-button.tsx`: desactivado solo con `isPending` (bloqueo síncrono de doble clic conservado); ARCHITECTURE §15.1.
+Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1729 passed; `build` → 0; tests afectados `--repeat-each=10` → 40 passed; sonda CPU ×8 → 20/20; `test:e2e` → 207 passed, 0 flaky.
+
+### 2026-12-10 · Etapa 12 · Testing · Iteración 3
+Veredicto: **PASS** (informe: `docs/test-reports/etapa-12-demo-iter-3.md`).
+Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1729 passed; `test:coverage` → 0; `build` → 0; `test:e2e` → 209 passed, 0 flaky; tests afectados `--repeat-each=25 --workers=4` → 100 passed; `test:dev` → 10 passed; sonda CPU ×8 → «Probar demo» 0/60 fallos.
+Hallazgo H1 [menor]: el `SubmitButton` de los formularios de acceso tiene la misma carrera (sonda: 2/90 en `/register` claro) → el Orchestrator decide corregirlo en esta rama por el riesgo de romper la CI.
+Verificación de rutas de Testing: hashes → `tests/e2e/testing-demo-hydration.spec.ts`, `docs/TESTING_GUIDELINES.md`, `docs/test-reports/etapa-12-demo-iter-3.md` → OK.
+
+### 2026-12-10 · Etapa 12 · Develop · Iteración 4
+Resultado: LISTO PARA REVISIÓN. `submit-button.tsx`: mantiene `disabled={pending || !ready}` (sin envío antes de hidratar) y añade `disabled:opacity-100` cuando la causa es solo `!ready`; ARCHITECTURE §4.8.
+Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1729 passed; `test:coverage` → 0; `build` → 0; sonda CPU ×8 (3 pantallas × 2 temas × 15) → 90 passed, 0 infracciones; `test:e2e` → 209 passed; `test:dev` → 10 passed.
+
+### 2026-12-10 · Etapa 12 · Testing · Iteración 4
+Veredicto: **PASS** (informe: `docs/test-reports/etapa-12-demo-iter-4.md`). Sin envío antes de hidratar (también con Intro, sin JS); con `pending` sigue atenuado; accesibilidad aceptable.
+Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1729 passed; `test:coverage` → 0; `build` → 0; `test:e2e` → 211 passed, 0 flaky; tests de axe de acceso `--repeat-each=25 --workers=4`: 1.ª ejecución 146 passed, 4 failed (timeouts simultáneos en la repetición 21 por ~34 min de suspensión del equipo, sin infracciones de axe; no válida), 2.ª ejecución → 150 passed, exit 0; `test:dev` → 10 passed; sonda CPU ×8 → 0/150 infracciones.
+Hallazgos: H1 [menor] sin JS el botón de `/register` parece activo pero no envía (aceptado: la app requiere JS); observación previa a la etapa 12 (error de red en la Server Action del login → error boundary) → issue #47.
+Verificación de rutas de Testing: hashes → `tests/e2e/testing-demo-hydration.spec.ts`, `docs/TESTING_GUIDELINES.md`, `docs/test-reports/etapa-12-demo-iter-4.md` → OK.

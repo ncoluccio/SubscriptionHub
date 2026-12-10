@@ -220,7 +220,7 @@ Criterios de aceptación:
 
 **Rama**: `feature/12-demo-mode` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates). La publicación en producción (integrar en `main`, activar los usuarios anónimos y aplicar la migración en el Supabase de producción) requiere autorización explícita del usuario y se hará después de la evaluación de Speed Paradigm.
 
-**Estado**: criterios cumplidos (2026-12-10). Testing `PASS` (iteración 2). Riesgo conocido aceptado: el límite de tasa de usuarios anónimos se cuenta contra la IP de Vercel (DEPLOYMENT §15, SECURITY_REVIEW §12); antes de publicar, decidir entre mantenerlo, crear la sesión desde el cliente o activar CAPTCHA. **No publicado en producción**: requiere autorización del usuario (migración, configuración de Auth e integración en `main`).
+**Estado**: criterios cumplidos (2026-12-10). Testing `PASS` (iteración 4; las iteraciones 3 y 4 corrigieron un test intermitente de contraste detectado por la CI del PR #46). Riesgo conocido aceptado: el límite de tasa de usuarios anónimos se cuenta contra la IP de Vercel (DEPLOYMENT §15, SECURITY_REVIEW §12); antes de publicar, decidir entre mantenerlo, crear la sesión desde el cliente o activar CAPTCHA. **No publicado en producción**: requiere autorización del usuario (migración, configuración de Auth e integración en `main`).
 
 Criterios de aceptación:
 - [x] Botón «Probar demo» en el login: crea una sesión anónima de Supabase (`signInAnonymously`) y lleva al dashboard con datos de ejemplo (categorías, suscripciones en distintos estados y ciclos, pagos) con fechas relativas al día actual.
