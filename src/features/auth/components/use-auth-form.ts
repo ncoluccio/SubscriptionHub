@@ -11,8 +11,10 @@ import {
 } from "react";
 import type { z } from "zod";
 
-import type { AuthFormState } from "../actions";
+import type { AuthActionResult, AuthFormState } from "../actions";
 import { formDataToObject, validateInput, type FieldErrors } from "../schemas";
+
+import { callAction } from "@/lib/call-action";
 
 const subscribeNoop = () => () => undefined;
 const getClientSnapshot = () => true;
@@ -21,7 +23,7 @@ const getServerSnapshot = () => false;
 type AuthAction<TField extends string> = (
   previous: AuthFormState<TField>,
   formData: FormData,
-) => Promise<AuthFormState<TField>>;
+) => Promise<AuthActionResult<TField>>;
 
 /**
  * Estado común de los formularios de autenticación:
@@ -29,6 +31,11 @@ type AuthAction<TField extends string> = (
  *   tras el primer intento, en cada cambio (validación en línea);
  * - envía la Server Action dentro de una transición (sin el reseteo automático del
  *   formulario de React, para conservar lo escrito si hay errores);
+ * - la llama a través de `callAction` (issue #47): si no llega a responder (red caída,
+ *   petición abortada, excepción inesperada), el formulario muestra en línea el mensaje
+ *   genérico «No se pudo completar la operación. Inténtalo nuevamente.», conserva lo
+ *   escrito y se puede reenviar, sin pasar por el error boundary; `redirect()` se relanza,
+ *   así que el login y el cambio de contraseña correctos siguen redirigiendo;
  * - impide envíos duplicados mientras hay uno en curso;
  * - mueve el foco al primer campo inválido;
  * - expone `hydrated`: hasta que React hidrata el formulario el botón de envío queda
@@ -39,7 +46,11 @@ export function useAuthForm<TOutput, TField extends string>(
   fields: readonly TField[],
   action: AuthAction<TField>,
 ) {
-  const [state, dispatch, isPending] = useActionState(action, null);
+  const [state, dispatch, isPending] = useActionState(
+    (previous: AuthFormState<TField>, formData: FormData): Promise<AuthFormState<TField>> =>
+      callAction(() => action(previous, formData)),
+    null,
+  );
   const hydrated = useSyncExternalStore(subscribeNoop, getClientSnapshot, getServerSnapshot);
   const [clientErrors, setClientErrors] = useState<FieldErrors<TField> | null>(null);
   const attempted = useRef(false);

@@ -813,3 +813,23 @@ Resultado: LISTO PARA REVISIÓN. DEPLOYMENT §15 (estado real con evidencia, `<r
 Veredicto: **PASS** (informe: `docs/test-reports/fix-demo-production-status-iter-1.md`). Verificación independiente de solo lectura en producción: migración aplicada, `cron.job` activo y **1 ejecución `succeeded`** (11/12 08:17 UTC), privilegios correctos, recuentos 1/0/10/9/33, `config diff` → 0 actualizaciones; `/login` de producción → 200 sin «Probar demo» (código no desplegado). `format:check`/`lint` → 0; enlaces (112) → 0 rotos. SECURITY_REVIEW §12: valoración de Testing actualizada.
 Hallazgos menores aceptados: H1 el bloque «Pendiente» de DEPLOYMENT §15 pide ver la primera ejecución del cron, que ya consta (queda pendiente ver un borrado real tras el despliegue); H2 `git remote` local con el propietario antiguo (configuración local del usuario).
 Verificación de rutas de Testing: hashes → `docs/SECURITY_REVIEW.md`, `docs/test-reports/fix-demo-production-status-iter-1.md` → OK.
+
+### 2026-12-11 · Orchestrator · Despliegue de producción tras el cambio de propietario
+El merge del PR #49 en `main` (`c6198b1`, hecho a mano por el propietario) no se desplegó: la integración de Vercel seguía ligada al propietario anterior del repositorio. El propietario reconectó `nicolasmcoluccio/SubscriptionHub` en Vercel y lanzó el despliegue. Comprobado: estado de commit `Vercel success` en `main`; `/login` de producción → muestra «Probar demo». El flujo completo de la demo en producción no se ha ejecutado desde aquí.
+
+### 2026-12-11 · Fix · Issue #47 (error de red en formularios de acceso) · Develop · Iteración 1 · Rama `fix/auth-network-error`
+Resultado: LISTO PARA REVISIÓN. `use-auth-form.ts` envuelve la acción de `useActionState` con `callAction`; `actions.ts` solo cambia tipos de retorno; nuevo E2E `auth-network-error.spec.ts` (4 tests); ARCHITECTURE y DESIGN_SYSTEM. Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1729; `test:coverage` → 0; `build` → 0; `test:e2e` → 215 passed; `test:dev` → 10 passed; spec nuevo sin `callAction` → 4 failed (detecta la regresión).
+
+### 2026-12-11 · Fix · Issue #47 · Testing · Iteración 1
+Veredicto: **PASS** (informe: `docs/test-reports/fix-auth-network-error-iter-1.md`). `lint`/`typecheck`/`format:check` → 0; `test` → 1729; `test:coverage` → 0; `build` → 0; `test:e2e` → 216 passed; `test:dev` → 10 passed; 5 specs de red caída sin `callAction` (cambio temporal restaurado, sha256 idéntico) → 5 failed. Test añadido: `testing-auth-network-reset.spec.ts`. Hallazgo H1 [menor]: el comentario y ARCHITECTURE atribuían redirect al registro → devuelto a Develop.
+Verificación de rutas de Testing: hashes → `docs/test-reports/fix-auth-network-error-iter-1.md`, `tests/e2e/testing-auth-network-reset.spec.ts` → OK.
+
+### 2026-12-11 · Fix · Issue #47 · Develop · Iteración 2
+Resultado: LISTO PARA REVISIÓN. H1 corregido (solo texto en `use-auth-form.ts:38` y ARCHITECTURE). `lint`/`typecheck`/`format:check` → 0; `test` → 1729.
+
+### 2026-12-11 · Fix · Issue #47 · Testing · Iteración 2
+Veredicto: **PASS** (informe: `docs/test-reports/fix-auth-network-error-iter-2.md`). `lint`/`typecheck`/`format:check` → 0; `test` → 1729; `build` → 0; 5 specs de red caída → 5 passed. Sin hallazgos.
+Verificación de rutas de Testing: hashes → `docs/test-reports/fix-auth-network-error-iter-2.md` → OK.
+
+### 2026-12-11 · Orchestrator · Integración de `fix/auth-network-error` (PR #51)
+Commit `f5cf788` (Gitleaks `--staged` → no leaks found); PR #51 → `develop`; CI run 48766765080 → success.
