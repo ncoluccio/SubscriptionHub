@@ -101,22 +101,24 @@ select table_privs_are('public', 'subscriptions', 'authenticated', array['SELECT
 -- Etapa 6 (D18): en payments, authenticated solo lee; los pagos se escriben con
 -- register_subscription_payment (detalle en payments_register.test.sql).
 select table_privs_are('public', 'payments', 'authenticated', array['SELECT']);
--- D17 (etapa 6): la única función SECURITY DEFINER de public es register_subscription_payment.
+-- D17 (etapa 6) y ADR-15 (etapa 12): las únicas funciones SECURITY DEFINER de public son
+-- register_subscription_payment y create_demo_data (detalle en demo_mode.test.sql).
 select is(
   (select array_agg(p.proname::text order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.prosecdef),
-  array['register_subscription_payment']::text[],
-  'la única función SECURITY DEFINER de public es register_subscription_payment (D17)'
+  array['create_demo_data', 'register_subscription_payment']::text[],
+  'las únicas funciones SECURITY DEFINER de public son register_subscription_payment (D17) y create_demo_data (ADR-15)'
 );
--- D16 (etapa 4) y D17 (etapa 6): las DOS únicas funciones SECURITY DEFINER del proyecto son
--- la del trigger de categorías predeterminadas (esquema no expuesto `private`) y la del
--- registro de pagos.
+-- D16 (etapa 4), D17 (etapa 6) y ADR-15 (etapa 12): las únicas funciones SECURITY DEFINER del
+-- proyecto son la del trigger de categorías predeterminadas y la limpieza de usuarios demo
+-- (esquema no expuesto `private`), el registro de pagos y la carga de datos de la demo.
 select is(
   (select array_agg(n.nspname || '.' || p.proname order by n.nspname, p.proname) from pg_proc p
    join pg_namespace n on n.oid = p.pronamespace
    where n.nspname in ('public', 'private') and p.prosecdef),
-  array['private.handle_new_user_default_categories', 'public.register_subscription_payment']::text[],
-  'las únicas funciones SECURITY DEFINER de public/private son las de D16 y D17'
+  array['private.handle_new_user_default_categories', 'private.purge_expired_demo_users',
+        'public.create_demo_data', 'public.register_subscription_payment']::text[],
+  'las únicas funciones SECURITY DEFINER de public/private son las de D16, D17 y ADR-15'
 );
 select ok(
   (select proconfig @> array['search_path=""'] from pg_proc where oid = 'public.set_updated_at()'::regprocedure),
@@ -127,8 +129,9 @@ select ok(
 -- Categorías predeterminadas (D16, etapa 4): esquema private, funciones y trigger
 -- -----------------------------------------------------------------------------
 select functions_are('private',
-  array['add_billing_period', 'create_default_categories', 'guard_subscription_paid_periods', 'handle_new_user_default_categories'],
-  'private solo contiene las funciones de categorías predeterminadas, el cálculo de la renovación (etapa 6) y la guarda de periodos abonados (etapa 9)');
+  array['add_billing_period', 'create_default_categories', 'guard_subscription_paid_periods', 'handle_new_user_default_categories',
+        'purge_expired_demo_users'],
+  'private solo contiene las funciones de categorías predeterminadas, el cálculo de la renovación (etapa 6), la guarda de periodos abonados (etapa 9) y la limpieza de usuarios demo (etapa 12)');
 select ok(
   (select bool_and(proconfig @> array['search_path=""']) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'private'),

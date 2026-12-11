@@ -144,6 +144,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      create_demo_data: { Args: Record<PropertyKey, never>; Returns: boolean };
       register_subscription_payment: {
         Args: {
           p_amount: number;

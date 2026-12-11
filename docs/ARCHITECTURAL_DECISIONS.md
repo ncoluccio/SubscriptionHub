@@ -18,6 +18,7 @@ Registro de las decisiones reales del proyecto, en formato breve. Solo se citan 
 | ADR-12 | Separación de entornos: Supabase local para pruebas, producción aislada | D11, D15, ARCHITECTURE §7, DEPLOYMENT §3 |
 | ADR-13 | Estrategia de ramas con integración por PR | CLAUDE.md |
 | ADR-14 | Desarrollo con tres agentes de Claude Code | CLAUDE.md, AGENT_WORKFLOW |
+| ADR-15 | Modo demo con usuarios anónimos de Supabase Auth y limpieza a las 24 h | ARCHITECTURE §15, D19, DEPLOYMENT §15 |
 
 ---
 
@@ -111,3 +112,13 @@ Registro de las decisiones reales del proyecto, en formato breve. Solo se citan 
 - **Justificación**: separar quien implementa de quien verifica y dejar evidencia comprobable de cada decisión.
 - **Consecuencias**: hasta la etapa 10, 37 revisiones de Testing con informe, 11 de ellas `FAIL` corregidas en la misma rama ([AGENT_EVIDENCE](AGENT_EVIDENCE.md)).
 - **Limitaciones**: los agentes también se equivocan (el registro recoge errores del Orchestrator detectados por Testing); las acciones con credenciales y las autorizaciones dependen del usuario.
+
+## ADR-15 — Modo demo con usuarios anónimos de Supabase Auth
+
+- **Contexto**: tras la entrega, el proyecto se usa como portafolio (issue #45). En producción el registro con confirmación de correo no funciona sin SMTP propio (DEPLOYMENT §5.3) y la cuenta demo compartida (DEPLOYMENT §8) exige repartir credenciales y la pueden modificar todos.
+- **Problema**: que cualquier visitante pruebe la aplicación en un clic, con datos realistas, sin registrarse, sin ver ni alterar los datos de otros y sin acumular cuentas para siempre.
+- **Decisión**: botón «Probar demo» en el login y el registro que abre una **sesión anónima** de Supabase Auth (`signInAnonymously` en una Server Action) y carga datos de ejemplo con la RPC `public.create_demo_data()` (`SECURITY DEFINER`, sin argumentos, solo para la cuenta anónima de `auth.uid()`, idempotente). Una tarea horaria de `pg_cron` ejecuta `private.purge_expired_demo_users()`, que borra los usuarios anónimos de más de 24 h y sus datos en cascada. Aviso de modo demo en todas las páginas privadas, con «Crear una cuenta» (cierra la sesión demo y lleva al registro). Límite de tasa nativo de Supabase Auth para la creación de anónimos; sin CAPTCHA.
+- **Alternativas descartadas**: una cuenta demo compartida (datos alterables por todos y credenciales públicas); crear usuarios con `service_role` o una función administrativa expuesta (contradice ADR-05); una bandera de configuración propia para el modo demo (el ajuste de Supabase Auth ya lo activa o desactiva); CAPTCHA (exige cambios de código y un dominio nuevo en la CSP; queda como mejora opcional).
+- **Justificación**: cada visitante es un usuario `authenticated` propio, así que la RLS existente (ADR-05) lo aísla sin políticas nuevas; no hay claves administrativas ni dominios nuevos; los datos se generan en la BD con las mismas reglas que la aplicación (`register_subscription_payment`, ADR-08) y fechas relativas a hoy.
+- **Consecuencias**: dos funciones `SECURITY DEFINER` más, acotadas y con pgTAP (D19); la interfaz contempla usuarios sin email («Usuario demo»); las suites borran en local también los usuarios anónimos. En producción, la migración y la activación de los anónimos se aplicaron el 11/12/2026 con autorización del usuario; falta desplegar el código (merge en `main`) y verificar el flujo y la limpieza allí (DEPLOYMENT §15).
+- **Limitaciones**: el límite por IP lo cuenta Supabase sobre la IP del servidor de Vercel, así que actúa como un tope global de demos por hora; los datos de la demo no se pueden convertir en una cuenta registrada; la limpieza tiene una granularidad de una hora (un usuario demo puede durar hasta unas 25 h).

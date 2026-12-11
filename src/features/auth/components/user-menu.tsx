@@ -16,8 +16,11 @@ import {
 
 import { SIGN_OUT_PATH } from "../routes";
 
-/** Menú de usuario de la cabecera: identidad de la sesión y cierre de sesión. */
-export function UserMenu({ email }: { email: string }) {
+/**
+ * Menú de usuario de la cabecera: identidad de la sesión (email o, en modo demo, «Usuario
+ * demo», etapa 12) y cierre de sesión.
+ */
+export function UserMenu({ label, isDemo = false }: { label: string; isDemo?: boolean }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [pending, setPending] = useState(false);
 
@@ -32,8 +35,10 @@ export function UserMenu({ email }: { email: string }) {
         <DropdownMenuContent align="end" className="w-64">
           <DropdownMenuGroup>
             <DropdownMenuLabel>
-              <span className="block text-xs text-muted-foreground">Sesión iniciada como</span>
-              <span className="block truncate text-sm font-medium text-foreground">{email}</span>
+              <span className="block text-xs text-muted-foreground">
+                {isDemo ? "Sesión de demostración" : "Sesión iniciada como"}
+              </span>
+              <span className="block truncate text-sm font-medium text-foreground">{label}</span>
             </DropdownMenuLabel>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />

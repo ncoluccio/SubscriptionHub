@@ -736,3 +736,80 @@ Verificación de rutas de Testing: hashes → `tests/unit/subscription-latest.te
 
 ### 2026-12-08 · Orchestrator · Integración de `fix/updated-at-microseconds` (PR #43)
 Comandos: `git diff --cached` → sin secretos; Gitleaks `--staged` → no leaks found; commit `4b13008` «fix: comparar updated_at con precisión de microsegundos» (`Closes #34`); `git push -u origin fix/updated-at-microseconds` → OK; PR #43 → `develop`; CI run 48175810823 sobre `4b13008` → success (3 jobs).
+
+### 2026-12-10 · Orchestrator · Etapa 12 — preparación
+Petición del usuario: modo demo para portafolio (opción «usuario temporal anónimo»). Comandos: `git switch -c feature/12-demo-mode` desde `develop` (`9937b79`); `gh issue create` → #45; ROADMAP: etapa 12 con criterios. Publicación en producción excluida hasta autorización del usuario (después de la evaluación de Speed Paradigm).
+
+### 2026-12-10 · Etapa 12 · Develop · Iteración 1 · Rama `feature/12-demo-mode`
+Resultado: LISTO PARA REVISIÓN. Migración `20261210120000_demo_mode.sql` (`public.create_demo_data()` SECURITY DEFINER solo para anónimos, idempotente; `private.purge_expired_demo_users()` sin permisos de API; tarea `pg_cron` horaria); `config.jsonc` (anónimos activos, `rate_limit.anonymous_users` 300 en local); `src/features/demo/` (Server Action `startDemo`, botón «Probar demo», aviso de modo demo); ajustes en login/registro, layout privado, menú de usuario, cierre de sesión (`next=register`) y recuperación de contraseña; tests pgTAP (40), integración (16), E2E (9) y unitarios; documentación (README, ARCHITECTURE D19/§15, ADR-15, DEPLOYMENT §15 no aplicada, SECURITY_REVIEW §12).
+Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1729 passed; `test:coverage` → 0; `db reset` → 0; `db lint` → sin errores; `test:db` → 173 PASS; `test:integration` → 420 passed; `build` → 0; `test:e2e` 1.ª ejecución → 196 passed, 1 failed (test de Testing que exige un único `form` en `/login`; corregido en el código, botón `type="button"`), 2.ª ejecución → 197 passed, exit 0; `test:dev` → 9 passed.
+
+### 2026-12-10 · Etapa 12 · Testing · Iteración 1
+Veredicto: **PASS** (informe: `docs/test-reports/etapa-12-demo-iter-1.md`).
+Comandos: `npm ci` → 0; `lint`/`typecheck`/`format:check` → 0; `test` → 1729 passed; `test:coverage` → 0; `db reset` → 0; `db lint --fail-on warning` → 0; tipos regenerados idénticos; `test:db` → 173 PASS; `test:integration` → 420 passed; `build` → 0; `test:e2e` (puerto 3201) → 207 passed (10 nuevos de Testing en `demo-security.spec.ts`); `test:dev` → 10 passed; `npm audit --omit=dev` → 0; Gitleaks (dir, 36 archivos) → sin fugas.
+Hallazgos menores: H1 límite de tasa de anónimos contado contra la IP de Vercel (abuso → demo sin servicio una hora) → **aceptado por el Orchestrator como riesgo conocido**, decisión (mantener / sesión desde el cliente / CAPTCHA) antes de publicar; H2 comentario de la migración cita un archivo inexistente; H3 `main` local desactualizado → `git fetch origin main:main` → `47078d0`.
+Verificación de rutas de Testing: hashes → `tests/e2e/demo-security.spec.ts`, `tests/dev/dev-validation.spec.ts`, `docs/TESTING_GUIDELINES.md`, `docs/SECURITY_REVIEW.md`, `docs/test-reports/etapa-12-demo-iter-1.md` → OK.
+
+### 2026-12-10 · Etapa 12 · Develop · Iteración 2
+Resultado: LISTO PARA REVISIÓN. H2 corregido (solo comentario); H1 documentado como riesgo conocido y decisión pendiente en README y DEPLOYMENT §15.
+Comandos: `db reset` → 0; `test:db` → 173 PASS; `format:check` → 0; `lint` → 0.
+
+### 2026-12-10 · Etapa 12 · Testing · Iteración 2
+Veredicto: **PASS** (informe: `docs/test-reports/etapa-12-demo-iter-2.md`). SQL idéntico salvo comentarios; documentación coherente con SECURITY_REVIEW §12. Sin código ejecutable cambiado: siguen vigentes los resultados de la iteración 1.
+Comandos: `format:check`/`lint`/`typecheck` → 0; `db reset` → 0; `test:db` → 173 PASS; enlaces (4 `.md`) → 107, 0 rotos.
+Observaciones menores sin cambios: matiz de «tope global» (Vercel puede salir por varias IP) y de la alternativa (a) (sin tope total), recogidos en SECURITY_REVIEW §12.
+Verificación de rutas de Testing: hashes → solo `docs/test-reports/etapa-12-demo-iter-2.md` → OK.
+
+### 2026-12-10 · Orchestrator · CI del PR #46 (primer intento)
+Comandos: commit `fe802e4` «feat: modo demo con usuario temporal anónimo (etapa 12)» (`Refs #45`; Gitleaks `--staged` → no leaks found); PR #46 → `develop`; CI run 48626097319 → **failure**: quality ✓, integración ✓, E2E «204 passed, 3 flaky» → exit 1 por `failOnFlakyTests` (`demo.spec.ts:127` oscuro y `ux.spec.ts:354` claro/oscuro: `color-contrast: .border-border`); el runner se apagó después. Se devuelve a Develop como FAIL.
+
+### 2026-12-10 · Etapa 12 · Develop · Iteración 3
+Resultado: LISTO PARA REVISIÓN. Causa reproducida (spec temporal, CPU ×8 por CDP: 2/10 fallos): «Probar demo» desactivado hasta hidratar con `disabled:opacity-50` + transición; axe medía el contraste a mitad de la transición. Corrección en `demo-button.tsx`: desactivado solo con `isPending` (bloqueo síncrono de doble clic conservado); ARCHITECTURE §15.1.
+Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1729 passed; `build` → 0; tests afectados `--repeat-each=10` → 40 passed; sonda CPU ×8 → 20/20; `test:e2e` → 207 passed, 0 flaky.
+
+### 2026-12-10 · Etapa 12 · Testing · Iteración 3
+Veredicto: **PASS** (informe: `docs/test-reports/etapa-12-demo-iter-3.md`).
+Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1729 passed; `test:coverage` → 0; `build` → 0; `test:e2e` → 209 passed, 0 flaky; tests afectados `--repeat-each=25 --workers=4` → 100 passed; `test:dev` → 10 passed; sonda CPU ×8 → «Probar demo» 0/60 fallos.
+Hallazgo H1 [menor]: el `SubmitButton` de los formularios de acceso tiene la misma carrera (sonda: 2/90 en `/register` claro) → el Orchestrator decide corregirlo en esta rama por el riesgo de romper la CI.
+Verificación de rutas de Testing: hashes → `tests/e2e/testing-demo-hydration.spec.ts`, `docs/TESTING_GUIDELINES.md`, `docs/test-reports/etapa-12-demo-iter-3.md` → OK.
+
+### 2026-12-10 · Etapa 12 · Develop · Iteración 4
+Resultado: LISTO PARA REVISIÓN. `submit-button.tsx`: mantiene `disabled={pending || !ready}` (sin envío antes de hidratar) y añade `disabled:opacity-100` cuando la causa es solo `!ready`; ARCHITECTURE §4.8.
+Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1729 passed; `test:coverage` → 0; `build` → 0; sonda CPU ×8 (3 pantallas × 2 temas × 15) → 90 passed, 0 infracciones; `test:e2e` → 209 passed; `test:dev` → 10 passed.
+
+### 2026-12-10 · Etapa 12 · Testing · Iteración 4
+Veredicto: **PASS** (informe: `docs/test-reports/etapa-12-demo-iter-4.md`). Sin envío antes de hidratar (también con Intro, sin JS); con `pending` sigue atenuado; accesibilidad aceptable.
+Comandos: `lint`/`typecheck`/`format:check` → 0; `test` → 1729 passed; `test:coverage` → 0; `build` → 0; `test:e2e` → 211 passed, 0 flaky; tests de axe de acceso `--repeat-each=25 --workers=4`: 1.ª ejecución 146 passed, 4 failed (timeouts simultáneos en la repetición 21 por ~34 min de suspensión del equipo, sin infracciones de axe; no válida), 2.ª ejecución → 150 passed, exit 0; `test:dev` → 10 passed; sonda CPU ×8 → 0/150 infracciones.
+Hallazgos: H1 [menor] sin JS el botón de `/register` parece activo pero no envía (aceptado: la app requiere JS); observación previa a la etapa 12 (error de red en la Server Action del login → error boundary) → issue #47.
+Verificación de rutas de Testing: hashes → `tests/e2e/testing-demo-hydration.spec.ts`, `docs/TESTING_GUIDELINES.md`, `docs/test-reports/etapa-12-demo-iter-4.md` → OK.
+
+### 2026-12-10 · Orchestrator · CI del PR #46 (segundo intento)
+Comandos: Gitleaks `--staged` → no leaks found; commit `ada457a` «fix: evitar el cambio de opacidad de los botones al hidratar» (`Refs #45`); push; CI run 48675753787 sobre `ada457a` → success (quality ✓; integración ✓; E2E ✓). Nota: el repositorio de GitHub pasó de `ncoluccio/SubscriptionHub` a `nicolasmcoluccio/SubscriptionHub` (cambio de usuario; la URL antigua redirige); los enlaces de la documentación se actualizan en una rama `fix/` aparte.
+
+### 2026-12-11 · Orchestrator · Integración de la etapa 12 en `develop` (PR #46)
+Comandos: commit `b6e03b9` (entrada del log de la CI); CI run 48677327553 → success; `gh pr merge 46 --merge` → `develop` = `4f37b7c`. Publicación en producción pendiente (DEPLOYMENT §15 y autorización del usuario).
+
+### 2026-12-11 · Fix · Nuevo propietario del repositorio · Develop · Iteración 1 · Rama `fix/github-repo-owner`
+Contexto: el usuario transfirió el repositorio a su cuenta personal (`nicolasmcoluccio/SubscriptionHub`); la cuenta `ncoluccio` conserva permiso WRITE (`gh repo view --json viewerPermission`).
+Resultado: LISTO PARA REVISIÓN. 5 líneas actualizadas (README:229 y :316, DELIVERY:10 y :14, INTERVIEW_GUIDE:67). Comandos: `format:check` → 0; `lint` → 0; enlaces → 0 rotos.
+
+### 2026-12-11 · Fix · Nuevo propietario del repositorio · Testing · Iteración 1
+Veredicto: **PASS** (informe: `docs/test-reports/fix-github-repo-owner-iter-1.md`). R13 y R14 de `REQUIREMENTS_TRACEABILITY.md` actualizados.
+Comandos: `git grep ncoluccio` → solo líneas históricas del log; `gh repo view` → PUBLIC, owner `nicolasmcoluccio`; `curl` anónimo → 200 (repo, README, CLAUDE.md, agentes y directrices); URL antigua → 301 al nuevo propietario; `format:check`/`lint` → 0; enlaces (157) → 0 rotos. Sin código ejecutable: no aplican test/E2E/build.
+Hallazgos menores: H1 `git remote` local apunta a la URL antigua (funciona por la redirección; el cambio de configuración local queda para el usuario); H2 `DELIVERY.md`/`INTERVIEW_GUIDE.md` citan `12a8f43` como commit desplegado (fuera de alcance).
+Verificación de rutas de Testing: hashes → `docs/REQUIREMENTS_TRACEABILITY.md`, `docs/test-reports/fix-github-repo-owner-iter-1.md` → OK.
+
+### 2026-12-11 · Orchestrator · Integración de `fix/github-repo-owner` (PR #48) y PR #49
+Comandos: commit `ac8e01d` (Gitleaks `--staged` → no leaks found); PR #48 → `develop`; CI run 48679688388 → success; `gh pr merge 48 --merge` → `develop` = `ce90339`. PR #49 (`develop` → `main`, etapa 12 + nuevo propietario): CI `pull_request` y `push` sobre `ce90339` → success. El merge en `main` lo hará el propietario del repositorio a mano.
+
+### 2026-12-11 · Orchestrator · Modo demo: configuración del Supabase de producción (DEPLOYMENT §15, pasos 1–3)
+**Autorización explícita del usuario** («Sí, prepáralo»), tras explicarle el riesgo del límite de tasa contado contra la IP de Vercel.
+Comandos: `npx supabase db push --remote=<ref> --dry-run` → solo `20261210120000_demo_mode.sql`; `db push --remote=<ref> --yes` → aplicada; `db query --read-only` → `cron.job` `purge-expired-demo-users` (`17 * * * *`, `postgres`, activo), `create_demo_data` SECURITY DEFINER (EXECUTE `authenticated` sí, `anon` no), `purge_expired_demo_users` SECURITY DEFINER (sin EXECUTE para `anon`/`authenticated`), datos 1 usuario / 0 anónimos / 9 suscripciones / 33 pagos (sin cambios). Configuración mínima temporal fuera del repositorio (`auth.enable_anonymous_sign_ins = true`, `auth.rate_limit.anonymous_users = 30`): `config diff` → 1 actualización; `config push --yes` → «1 property pushed»; `config diff` posterior → 0; carpeta temporal borrada. Código del modo demo aún no desplegado (PR #49 pendiente del propietario).
+
+### 2026-12-11 · Fix · Estado del modo demo en producción · Develop · Iteración 1 · Rama `fix/demo-production-status`
+Resultado: LISTO PARA REVISIÓN. DEPLOYMENT §15 (estado real con evidencia, `<ref>`, pendientes), README, SECURITY_REVIEW §12 (cabecera) y ADR-15. Comandos: `format:check` → 0; `lint` → 0; enlaces → 0 rotos.
+
+### 2026-12-11 · Fix · Estado del modo demo en producción · Testing · Iteración 1
+Veredicto: **PASS** (informe: `docs/test-reports/fix-demo-production-status-iter-1.md`). Verificación independiente de solo lectura en producción: migración aplicada, `cron.job` activo y **1 ejecución `succeeded`** (11/12 08:17 UTC), privilegios correctos, recuentos 1/0/10/9/33, `config diff` → 0 actualizaciones; `/login` de producción → 200 sin «Probar demo» (código no desplegado). `format:check`/`lint` → 0; enlaces (112) → 0 rotos. SECURITY_REVIEW §12: valoración de Testing actualizada.
+Hallazgos menores aceptados: H1 el bloque «Pendiente» de DEPLOYMENT §15 pide ver la primera ejecución del cron, que ya consta (queda pendiente ver un borrado real tras el despliegue); H2 `git remote` local con el propietario antiguo (configuración local del usuario).
+Verificación de rutas de Testing: hashes → `docs/SECURITY_REVIEW.md`, `docs/test-reports/fix-demo-production-status-iter-1.md` → OK.

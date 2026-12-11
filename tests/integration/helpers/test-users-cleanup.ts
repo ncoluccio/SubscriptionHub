@@ -15,6 +15,8 @@
  * - Solo las cuentas cuyo email coincide EXACTAMENTE con el patrón que genera
  *   `buildTestUserEmail` (`shub-it-<etiqueta>+<marca>@example.test`, etiqueta y marca
  *   con `[a-z0-9-]+`, distinguiendo mayúsculas); nunca las del seed ni otras.
+ * - Desde la etapa 12 (modo demo), también los usuarios ANÓNIMOS sin email
+ *   (`ANONYMOUS_USERS_CONDITION`), con las mismas salvaguardas; nunca una cuenta registrada.
  * - Con la CLI (devDependency): `supabase db query` se conecta como `postgres` al
  *   Postgres del stack local del proyecto; no hay cadenas de conexión ni claves en el
  *   repositorio ni en variables de entorno. De `supabase status` solo se lee `API_URL`;
@@ -73,10 +75,21 @@ export function isSuiteTestUserEmail(email: string): boolean {
 }
 
 /**
- * SQL constante (sin interpolar emails) que borra las cuentas de la suite y devuelve
- * cuántas borró. Usa una expresión regular anclada en lugar de LIKE, así que no hay
- * comodines implícitos. La exclusión del seed es redundante con el patrón y se mantiene
- * como defensa adicional. Las cuentas sin email (`null`) nunca coinciden.
+ * Condición de los usuarios ANÓNIMOS (modo demo, etapa 12): `is_anonymous` y sin email. Los
+ * tests de integración y E2E del modo demo crean usuarios anónimos que no tienen email (no
+ * pueden seguir el patrón de la suite) y que los clientes de los tests no pueden borrar. En
+ * el Supabase LOCAL se borran todos con la misma limpieza: son cuentas temporales por diseño
+ * (la tarea `purge-expired-demo-users` las borra a las 24 h) y el seed no tiene ninguna. Las
+ * cuentas registradas (`is_anonymous = false`) nunca coinciden. Sin comillas ni comodines.
+ */
+export const ANONYMOUS_USERS_CONDITION = "or (is_anonymous is true and email is null)";
+
+/**
+ * SQL constante (sin interpolar emails) que borra las cuentas de la suite (y los usuarios
+ * anónimos del modo demo, `ANONYMOUS_USERS_CONDITION`) y devuelve cuántas borró. Usa una
+ * expresión regular anclada en lugar de LIKE, así que no hay comodines implícitos. La
+ * exclusión del seed es redundante con el patrón y se mantiene como defensa adicional. Una
+ * cuenta sin email (`null`) nunca coincide con el patrón; solo se borra si es anónima.
  */
 export function buildPurgeTestUsersSql(): string {
   if (SUITE_EMAIL_PATTERN_SOURCE.includes("'")) {
@@ -88,6 +101,8 @@ export function buildPurgeTestUsersSql(): string {
     "  delete from auth.users",
     `  where email ~ '${SUITE_EMAIL_PATTERN_SOURCE}'`,
     `    and email not in (${seed})`,
+    // AND tiene más precedencia que OR: (patrón y no seed) o (anónimo sin email).
+    `    ${ANONYMOUS_USERS_CONDITION}`,
     "  returning 1",
     ")",
     "select count(*)::int as deleted from deleted",

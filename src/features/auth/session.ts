@@ -8,7 +8,10 @@ import { buildLoginPath } from "./routes";
 /** Datos mínimos del usuario autenticado que necesita la interfaz. */
 export interface AuthenticatedUser {
   id: string;
+  /** Email de la cuenta; vacío en una sesión demo (usuario anónimo, etapa 12). */
   email: string;
+  /** `true` en una sesión demo: usuario anónimo de Supabase Auth (claim `is_anonymous`). */
+  isAnonymous: boolean;
 }
 
 /**
@@ -26,7 +29,7 @@ export const getCurrentUser = cache(async (): Promise<AuthenticatedUser | null> 
     error,
   } = await supabase.auth.getUser();
   if (error || !user) return null;
-  return { id: user.id, email: user.email ?? "" };
+  return { id: user.id, email: user.email ?? "", isAnonymous: user.is_anonymous === true };
 });
 
 /**

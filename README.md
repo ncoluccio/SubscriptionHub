@@ -23,6 +23,8 @@ No incluye pagos reales, integraciones bancarias, notificaciones por correo, mul
 - **URL**: https://subscriptionhub-app.vercel.app
 - **Cuenta de demostración**: existe una cuenta demo con datos ficticios (10 categorías, 9 suscripciones y 33 pagos). Las credenciales **se proporcionan de forma privada mediante el formulario de entrega**; no están en el repositorio.
 - En producción no funcionan el registro con confirmación de correo ni la recuperación de contraseña por correo (falta un SMTP propio): ver [Limitaciones conocidas](#limitaciones-conocidas).
+- **Modo demo «Probar demo»** (etapa 12): un clic en el login o el registro abre una sesión temporal sin registro, con datos de ejemplo propios que se eliminan a las 24 h. Implementado y probado en local. En producción, la migración y los usuarios anónimos ya están configurados en Supabase (11/12/2026), pero **el código aún no está desplegado** (pendiente del merge en `main`) y el flujo no se ha verificado allí ([DEPLOYMENT §15](docs/DEPLOYMENT.md#15-modo-demo-etapa-12-configuración-en-producción)). Ver [Cómo probar la demo](#cómo-probar-la-demo).
+- **Riesgo conocido del modo demo**: la sesión anónima se abre desde el servidor, así que Supabase cuenta el límite de tasa (30 por hora) contra la IP de Vercel: funciona como un tope global de demos nuevas por hora. Se activó en Supabase con este diseño; como mejora futura se puede adoptar una de las alternativas: llamar a `signInAnonymously` desde el cliente o activar CAPTCHA (Turnstile o hCaptcha) en Supabase Auth ([DEPLOYMENT §15](docs/DEPLOYMENT.md#15-modo-demo-etapa-12-configuración-en-producción)).
 
 ### Capturas de pantalla
 
@@ -37,6 +39,15 @@ Capturas de producción con la cuenta demo, generadas en solo lectura con `npm r
 | ![Listado de suscripciones](docs/screenshots/production/04-subscriptions.png) | ![Diálogo Registrar pago](docs/screenshots/production/07-register-payment-dialog.png) | ![Dashboard en móvil](docs/screenshots/production/08-dashboard-mobile.png) |
 
 Otras capturas: `01-login.png`, `05-categories.png` y `06-payments.png` en la misma carpeta.
+
+### Cómo probar la demo
+
+1. Abre `/login` (o `/register`) y pulsa **«Probar demo»**. No hace falta correo ni contraseña.
+2. La aplicación crea un usuario anónimo temporal, carga sus datos de ejemplo (fechas relativas a hoy) y te lleva al dashboard. Arriba verás el aviso «Estás en modo demo: los datos son de ejemplo y se eliminarán en 24 h.».
+3. Puedes usar toda la aplicación (crear, editar, pausar, registrar pagos…): los datos son solo tuyos y nadie más los ve.
+4. **«Crear una cuenta»** (en el aviso) cierra la sesión demo y lleva al registro; los datos de la demo no se conservan. Pasadas 24 h, la cuenta demo y sus datos se borran solos.
+
+En local funciona con `npx supabase start` (los usuarios anónimos están activados en `supabase/config.jsonc`). En producción, los pasos de Supabase de [DEPLOYMENT §15](docs/DEPLOYMENT.md#15-modo-demo-etapa-12-configuración-en-producción) se aplicaron el 11/12/2026; falta desplegar el código (merge en `main`) y comprobar el flujo allí.
 
 ## Funcionalidades
 
@@ -53,6 +64,7 @@ Otras capturas: `01-login.png`, `05-categories.png` y `06-payments.png` en la mi
 | Estados | Activa, pausada y cancelada; solo las activas suman en los totales y admiten pagos | [RN-02, RN-07](docs/REQUIREMENTS.md#3-reglas-de-negocio) |
 | Búsqueda y filtros | Búsqueda sin mayúsculas ni acentos, filtros combinables y orden en suscripciones, categorías y pagos, reflejados en la URL | [RF-06](docs/REQUIREMENTS.md) |
 | Modo claro/oscuro | Claro, oscuro o sistema, sin parpadeo; contraste AA en ambos temas | [DESIGN_SYSTEM](docs/DESIGN_SYSTEM.md) |
+| Modo demo | «Probar demo» sin registro: usuario anónimo de Supabase Auth con datos de ejemplo propios (9 suscripciones en distintos estados y ciclos, pagos de los últimos meses), aislado por RLS, aviso visible y borrado automático a las 24 h (`pg_cron`) | [§15](docs/ARCHITECTURE.md#15-modo-demo-etapa-12-adr-15-d19) |
 | Responsive y accesibilidad | De 320 a 1920 px sin desplazamiento horizontal, navegación móvil, axe sin infracciones en las pantallas principales | [DESIGN_SYSTEM §8](docs/DESIGN_SYSTEM.md#8-accesibilidad-wcag-22-aa-aplicable) |
 
 ## Stack
@@ -177,7 +189,7 @@ erDiagram
 - **Prevención de duplicados**: `unique (subscription_id, billing_period)` (un pago por renovación) y bloqueo `for update` en la función de registro.
 - **Conservación del historial**: los pagos no se editan ni se borran (`authenticated` solo tiene `SELECT` en `payments`); una suscripción con pagos solo se cancela; una categoría en uso no se borra. Un trigger impide mover la próxima renovación a un periodo ya pagado o la fecha de inicio después de los pagos.
 
-Modelo y decisiones D1–D18 en [docs/ARCHITECTURE.md §3 y §9](docs/ARCHITECTURE.md#3-modelo-de-datos).
+Modelo y decisiones D1–D19 en [docs/ARCHITECTURE.md §3 y §9](docs/ARCHITECTURE.md#3-modelo-de-datos).
 
 ## Seguridad
 
@@ -187,6 +199,7 @@ Resumen; ningún sistema se declara invulnerable y los riesgos residuales están
 - Identidad verificada en el servidor con `getUser()` en el proxy, el layout, cada página privada y cada Server Action; destinos de redirección en lista blanca; contenido privado con `Cache-Control: private, no-store`.
 - Sin `service_role` en la aplicación, los tests, el seed ni la CI; solo la clave publicable. Secretos fuera del repositorio (solo se versionan las plantillas `.env.example` y `.env.test.example`); Gitleaks sobre todo el historial sin hallazgos reales.
 - Cabeceras CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy` y `Permissions-Policy`, sin `X-Powered-By`; HSTS de Vercel. `npm audit`: 0 vulnerabilidades.
+- Modo demo (etapa 12): cada visitante es un usuario anónimo propio aislado por la misma RLS; la carga de datos solo actúa sobre su cuenta anónima y la limpieza a las 24 h no la puede ejecutar ningún rol de la API ([SECURITY_REVIEW §12](docs/SECURITY_REVIEW.md#12-modo-demo-con-usuarios-anónimos-etapa-12-adr-15)).
 - Riesgos residuales aceptados: cookie de sesión sin `HttpOnly` (la necesita el cliente de navegador de `@supabase/ssr`), `'unsafe-inline'` en la CSP, posible enumeración por tiempo de respuesta en el registro, acciones de GitHub fijadas por etiqueta (QA-011).
 
 ## Testing
@@ -213,11 +226,11 @@ Origen de cada cifra: [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) (entrad
 Requisitos: Node.js 24.x, npm y Docker (Docker Desktop en Windows/macOS) para el Supabase local.
 
 ```bash
-git clone https://github.com/ncoluccio/SubscriptionHub.git
+git clone https://github.com/nicolasmcoluccio/SubscriptionHub.git
 cd SubscriptionHub
 npm ci                            # dependencias, incluida la CLI de Supabase
 npx supabase start                # Supabase local: Postgres, Auth, API, Studio y Mailpit
-npx supabase db reset             # aplica las 7 migraciones y el seed de desarrollo
+npx supabase db reset             # aplica las 8 migraciones y el seed de desarrollo
 npx supabase status -o env        # muestra API_URL y PUBLISHABLE_KEY del Supabase local
 cp .env.example .env.local        # NEXT_PUBLIC_SUPABASE_URL=API_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY
 npm run dev                       # http://localhost:3000
@@ -300,4 +313,4 @@ SMOKE_BASE_URL=https://subscriptionhub-app.vercel.app npm run test:smoke
 
 ## Autor
 
-**Nicolas Coluccio** — GitHub [@ncoluccio](https://github.com/ncoluccio).
+**Nicolas Coluccio** — GitHub [@nicolasmcoluccio](https://github.com/nicolasmcoluccio).
