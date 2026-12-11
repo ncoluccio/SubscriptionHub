@@ -798,3 +798,18 @@ Veredicto: **PASS** (informe: `docs/test-reports/fix-github-repo-owner-iter-1.md
 Comandos: `git grep ncoluccio` → solo líneas históricas del log; `gh repo view` → PUBLIC, owner `nicolasmcoluccio`; `curl` anónimo → 200 (repo, README, CLAUDE.md, agentes y directrices); URL antigua → 301 al nuevo propietario; `format:check`/`lint` → 0; enlaces (157) → 0 rotos. Sin código ejecutable: no aplican test/E2E/build.
 Hallazgos menores: H1 `git remote` local apunta a la URL antigua (funciona por la redirección; el cambio de configuración local queda para el usuario); H2 `DELIVERY.md`/`INTERVIEW_GUIDE.md` citan `12a8f43` como commit desplegado (fuera de alcance).
 Verificación de rutas de Testing: hashes → `docs/REQUIREMENTS_TRACEABILITY.md`, `docs/test-reports/fix-github-repo-owner-iter-1.md` → OK.
+
+### 2026-12-11 · Orchestrator · Integración de `fix/github-repo-owner` (PR #48) y PR #49
+Comandos: commit `ac8e01d` (Gitleaks `--staged` → no leaks found); PR #48 → `develop`; CI run 48679688388 → success; `gh pr merge 48 --merge` → `develop` = `ce90339`. PR #49 (`develop` → `main`, etapa 12 + nuevo propietario): CI `pull_request` y `push` sobre `ce90339` → success. El merge en `main` lo hará el propietario del repositorio a mano.
+
+### 2026-12-11 · Orchestrator · Modo demo: configuración del Supabase de producción (DEPLOYMENT §15, pasos 1–3)
+**Autorización explícita del usuario** («Sí, prepáralo»), tras explicarle el riesgo del límite de tasa contado contra la IP de Vercel.
+Comandos: `npx supabase db push --remote=<ref> --dry-run` → solo `20261210120000_demo_mode.sql`; `db push --remote=<ref> --yes` → aplicada; `db query --read-only` → `cron.job` `purge-expired-demo-users` (`17 * * * *`, `postgres`, activo), `create_demo_data` SECURITY DEFINER (EXECUTE `authenticated` sí, `anon` no), `purge_expired_demo_users` SECURITY DEFINER (sin EXECUTE para `anon`/`authenticated`), datos 1 usuario / 0 anónimos / 9 suscripciones / 33 pagos (sin cambios). Configuración mínima temporal fuera del repositorio (`auth.enable_anonymous_sign_ins = true`, `auth.rate_limit.anonymous_users = 30`): `config diff` → 1 actualización; `config push --yes` → «1 property pushed»; `config diff` posterior → 0; carpeta temporal borrada. Código del modo demo aún no desplegado (PR #49 pendiente del propietario).
+
+### 2026-12-11 · Fix · Estado del modo demo en producción · Develop · Iteración 1 · Rama `fix/demo-production-status`
+Resultado: LISTO PARA REVISIÓN. DEPLOYMENT §15 (estado real con evidencia, `<ref>`, pendientes), README, SECURITY_REVIEW §12 (cabecera) y ADR-15. Comandos: `format:check` → 0; `lint` → 0; enlaces → 0 rotos.
+
+### 2026-12-11 · Fix · Estado del modo demo en producción · Testing · Iteración 1
+Veredicto: **PASS** (informe: `docs/test-reports/fix-demo-production-status-iter-1.md`). Verificación independiente de solo lectura en producción: migración aplicada, `cron.job` activo y **1 ejecución `succeeded`** (11/12 08:17 UTC), privilegios correctos, recuentos 1/0/10/9/33, `config diff` → 0 actualizaciones; `/login` de producción → 200 sin «Probar demo» (código no desplegado). `format:check`/`lint` → 0; enlaces (112) → 0 rotos. SECURITY_REVIEW §12: valoración de Testing actualizada.
+Hallazgos menores aceptados: H1 el bloque «Pendiente» de DEPLOYMENT §15 pide ver la primera ejecución del cron, que ya consta (queda pendiente ver un borrado real tras el despliegue); H2 `git remote` local con el propietario antiguo (configuración local del usuario).
+Verificación de rutas de Testing: hashes → `docs/SECURITY_REVIEW.md`, `docs/test-reports/fix-demo-production-status-iter-1.md` → OK.

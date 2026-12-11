@@ -23,8 +23,8 @@ No incluye pagos reales, integraciones bancarias, notificaciones por correo, mul
 - **URL**: https://subscriptionhub-app.vercel.app
 - **Cuenta de demostración**: existe una cuenta demo con datos ficticios (10 categorías, 9 suscripciones y 33 pagos). Las credenciales **se proporcionan de forma privada mediante el formulario de entrega**; no están en el repositorio.
 - En producción no funcionan el registro con confirmación de correo ni la recuperación de contraseña por correo (falta un SMTP propio): ver [Limitaciones conocidas](#limitaciones-conocidas).
-- **Modo demo «Probar demo»** (etapa 12): un clic en el login o el registro abre una sesión temporal sin registro, con datos de ejemplo propios que se eliminan a las 24 h. Implementado y probado en local; **en producción todavía no está activado** (pasos pendientes en [DEPLOYMENT §15](docs/DEPLOYMENT.md#15-modo-demo-etapa-12-pasos-pendientes-para-producción)). Ver [Cómo probar la demo](#cómo-probar-la-demo).
-- **Riesgo conocido del modo demo**: la sesión anónima se abre desde el servidor, así que Supabase cuenta el límite de tasa (30 por hora) contra la IP de Vercel: funciona como un tope global de demos nuevas por hora. Antes de activarlo en producción queda pendiente decidir si se mantiene o se adopta una de las alternativas: llamar a `signInAnonymously` desde el cliente o activar CAPTCHA (Turnstile o hCaptcha) en Supabase Auth ([DEPLOYMENT §15](docs/DEPLOYMENT.md#15-modo-demo-etapa-12-pasos-pendientes-para-producción)).
+- **Modo demo «Probar demo»** (etapa 12): un clic en el login o el registro abre una sesión temporal sin registro, con datos de ejemplo propios que se eliminan a las 24 h. Implementado y probado en local. En producción, la migración y los usuarios anónimos ya están configurados en Supabase (11/12/2026), pero **el código aún no está desplegado** (pendiente del merge en `main`) y el flujo no se ha verificado allí ([DEPLOYMENT §15](docs/DEPLOYMENT.md#15-modo-demo-etapa-12-configuración-en-producción)). Ver [Cómo probar la demo](#cómo-probar-la-demo).
+- **Riesgo conocido del modo demo**: la sesión anónima se abre desde el servidor, así que Supabase cuenta el límite de tasa (30 por hora) contra la IP de Vercel: funciona como un tope global de demos nuevas por hora. Se activó en Supabase con este diseño; como mejora futura se puede adoptar una de las alternativas: llamar a `signInAnonymously` desde el cliente o activar CAPTCHA (Turnstile o hCaptcha) en Supabase Auth ([DEPLOYMENT §15](docs/DEPLOYMENT.md#15-modo-demo-etapa-12-configuración-en-producción)).
 
 ### Capturas de pantalla
 
@@ -47,7 +47,7 @@ Otras capturas: `01-login.png`, `05-categories.png` y `06-payments.png` en la mi
 3. Puedes usar toda la aplicación (crear, editar, pausar, registrar pagos…): los datos son solo tuyos y nadie más los ve.
 4. **«Crear una cuenta»** (en el aviso) cierra la sesión demo y lleva al registro; los datos de la demo no se conservan. Pasadas 24 h, la cuenta demo y sus datos se borran solos.
 
-En local funciona con `npx supabase start` (los usuarios anónimos están activados en `supabase/config.jsonc`). En producción requiere los pasos de [DEPLOYMENT §15](docs/DEPLOYMENT.md#15-modo-demo-etapa-12-pasos-pendientes-para-producción), aún no ejecutados.
+En local funciona con `npx supabase start` (los usuarios anónimos están activados en `supabase/config.jsonc`). En producción, los pasos de Supabase de [DEPLOYMENT §15](docs/DEPLOYMENT.md#15-modo-demo-etapa-12-configuración-en-producción) se aplicaron el 11/12/2026; falta desplegar el código (merge en `main`) y comprobar el flujo allí.
 
 ## Funcionalidades
 
