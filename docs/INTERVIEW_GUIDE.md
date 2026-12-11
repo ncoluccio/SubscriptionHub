@@ -64,7 +64,7 @@ Las cuatro preguntas del formulario de entrega aún no se conocen. Material para
 | Tema | Dato | Fuente |
 |---|---|---|
 | URL y versión | https://subscriptionhub-app.vercel.app, `1.0.0`, `main` = `12a8f43` | [DELIVERY](DELIVERY.md) |
-| Repositorio | https://github.com/ncoluccio/SubscriptionHub (público) | — |
+| Repositorio | https://github.com/nicolasmcoluccio/SubscriptionHub (público) | — |
 | Definición de agentes | `CLAUDE.md`, `.claude/agents/develop.md`, `.claude/agents/testing.md` | [AGENT_WORKFLOW](AGENT_WORKFLOW.md) |
 | Volumen de revisiones | Hasta la etapa 10: 37 revisiones de Testing (11 FAIL, 26 PASS); máximo 3 iteraciones en una tarea | [DEVELOPMENT_LOG](DEVELOPMENT_LOG.md), [test-reports/](test-reports/) |
 | Casos de corrección | 5 casos FAIL → PASS documentados | [AGENT_EVIDENCE](AGENT_EVIDENCE.md) |

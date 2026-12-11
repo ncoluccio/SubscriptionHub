@@ -7,11 +7,11 @@ Prueba técnica «Desarrollador/a Full Stack con experiencia en IA».
 | Proyecto | SubscriptionHub |
 | Descripción | Aplicación web para gestionar suscripciones personales y gastos recurrentes: gasto mensual y anual, próximas renovaciones, categorías e historial de pagos. En español y en EUR |
 | URL de producción | https://subscriptionhub-app.vercel.app |
-| Repositorio | https://github.com/ncoluccio/SubscriptionHub (público) |
+| Repositorio | https://github.com/nicolasmcoluccio/SubscriptionHub (público) |
 | Versión | `1.0.0` (tag `v1.0.0`) |
 | Commit desplegado | `12a8f43` (`main`), publicado el 07/12/2026 |
 | Infraestructura | Vercel Hobby (funciones en `fra1`), Supabase Free (`eu-central-1`), GitHub Actions; coste 0 |
-| Autor | Nicolas Coluccio ([@ncoluccio](https://github.com/ncoluccio)) |
+| Autor | Nicolas Coluccio ([@nicolasmcoluccio](https://github.com/nicolasmcoluccio)) |
 
 ## Acceso
 
