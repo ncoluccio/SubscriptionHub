@@ -226,7 +226,7 @@ Origen de cada cifra: [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) (entrad
 Requisitos: Node.js 24.x, npm y Docker (Docker Desktop en Windows/macOS) para el Supabase local.
 
 ```bash
-git clone https://github.com/ncoluccio/SubscriptionHub.git
+git clone https://github.com/nicolasmcoluccio/SubscriptionHub.git
 cd SubscriptionHub
 npm ci                            # dependencias, incluida la CLI de Supabase
 npx supabase start                # Supabase local: Postgres, Auth, API, Studio y Mailpit
@@ -313,4 +313,4 @@ SMOKE_BASE_URL=https://subscriptionhub-app.vercel.app npm run test:smoke
 
 ## Autor
 
-**Nicolas Coluccio** — GitHub [@ncoluccio](https://github.com/ncoluccio).
+**Nicolas Coluccio** — GitHub [@nicolasmcoluccio](https://github.com/nicolasmcoluccio).

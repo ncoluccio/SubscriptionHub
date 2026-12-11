@@ -785,3 +785,16 @@ Verificación de rutas de Testing: hashes → `tests/e2e/testing-demo-hydration.
 
 ### 2026-12-10 · Orchestrator · CI del PR #46 (segundo intento)
 Comandos: Gitleaks `--staged` → no leaks found; commit `ada457a` «fix: evitar el cambio de opacidad de los botones al hidratar» (`Refs #45`); push; CI run 48675753787 sobre `ada457a` → success (quality ✓; integración ✓; E2E ✓). Nota: el repositorio de GitHub pasó de `ncoluccio/SubscriptionHub` a `nicolasmcoluccio/SubscriptionHub` (cambio de usuario; la URL antigua redirige); los enlaces de la documentación se actualizan en una rama `fix/` aparte.
+
+### 2026-12-11 · Orchestrator · Integración de la etapa 12 en `develop` (PR #46)
+Comandos: commit `b6e03b9` (entrada del log de la CI); CI run 48677327553 → success; `gh pr merge 46 --merge` → `develop` = `4f37b7c`. Publicación en producción pendiente (DEPLOYMENT §15 y autorización del usuario).
+
+### 2026-12-11 · Fix · Nuevo propietario del repositorio · Develop · Iteración 1 · Rama `fix/github-repo-owner`
+Contexto: el usuario transfirió el repositorio a su cuenta personal (`nicolasmcoluccio/SubscriptionHub`); la cuenta `ncoluccio` conserva permiso WRITE (`gh repo view --json viewerPermission`).
+Resultado: LISTO PARA REVISIÓN. 5 líneas actualizadas (README:229 y :316, DELIVERY:10 y :14, INTERVIEW_GUIDE:67). Comandos: `format:check` → 0; `lint` → 0; enlaces → 0 rotos.
+
+### 2026-12-11 · Fix · Nuevo propietario del repositorio · Testing · Iteración 1
+Veredicto: **PASS** (informe: `docs/test-reports/fix-github-repo-owner-iter-1.md`). R13 y R14 de `REQUIREMENTS_TRACEABILITY.md` actualizados.
+Comandos: `git grep ncoluccio` → solo líneas históricas del log; `gh repo view` → PUBLIC, owner `nicolasmcoluccio`; `curl` anónimo → 200 (repo, README, CLAUDE.md, agentes y directrices); URL antigua → 301 al nuevo propietario; `format:check`/`lint` → 0; enlaces (157) → 0 rotos. Sin código ejecutable: no aplican test/E2E/build.
+Hallazgos menores: H1 `git remote` local apunta a la URL antigua (funciona por la redirección; el cambio de configuración local queda para el usuario); H2 `DELIVERY.md`/`INTERVIEW_GUIDE.md` citan `12a8f43` como commit desplegado (fuera de alcance).
+Verificación de rutas de Testing: hashes → `docs/REQUIREMENTS_TRACEABILITY.md`, `docs/test-reports/fix-github-repo-owner-iter-1.md` → OK.
