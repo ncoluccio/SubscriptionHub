@@ -55,7 +55,7 @@ function confirmUrl(next: string): string {
 export async function login(
   _previous: AuthFormState<LoginField>,
   formData: FormData,
-): Promise<AuthFormState<LoginField>> {
+): Promise<AuthActionResult<LoginField>> {
   const validation = validateInput(loginSchema, LOGIN_FIELDS, formDataToObject(formData));
   if (!validation.success) return { ok: false, error: INVALID_FORM, fieldErrors: validation.fieldErrors };
 
@@ -75,7 +75,7 @@ export async function login(
 export async function register(
   _previous: AuthFormState<RegisterField>,
   formData: FormData,
-): Promise<AuthFormState<RegisterField>> {
+): Promise<AuthActionResult<RegisterField>> {
   const validation = validateInput(registerSchema, REGISTER_FIELDS, formDataToObject(formData));
   if (!validation.success) return { ok: false, error: INVALID_FORM, fieldErrors: validation.fieldErrors };
 
@@ -103,7 +103,7 @@ export async function register(
 export async function requestPasswordReset(
   _previous: AuthFormState<ForgotPasswordField>,
   formData: FormData,
-): Promise<AuthFormState<ForgotPasswordField>> {
+): Promise<AuthActionResult<ForgotPasswordField>> {
   const validation = validateInput(forgotPasswordSchema, FORGOT_PASSWORD_FIELDS, formDataToObject(formData));
   if (!validation.success) return { ok: false, error: INVALID_FORM, fieldErrors: validation.fieldErrors };
 
@@ -127,7 +127,7 @@ export async function requestPasswordReset(
 export async function updatePassword(
   _previous: AuthFormState<ResetPasswordField>,
   formData: FormData,
-): Promise<AuthFormState<ResetPasswordField>> {
+): Promise<AuthActionResult<ResetPasswordField>> {
   const validation = validateInput(resetPasswordSchema, RESET_PASSWORD_FIELDS, formDataToObject(formData));
   if (!validation.success) return { ok: false, error: INVALID_FORM, fieldErrors: validation.fieldErrors };
 
