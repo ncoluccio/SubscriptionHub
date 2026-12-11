@@ -830,3 +830,6 @@ Resultado: LISTO PARA REVISIÓN. H1 corregido (solo texto en `use-auth-form.ts:3
 ### 2026-12-11 · Fix · Issue #47 · Testing · Iteración 2
 Veredicto: **PASS** (informe: `docs/test-reports/fix-auth-network-error-iter-2.md`). `lint`/`typecheck`/`format:check` → 0; `test` → 1729; `build` → 0; 5 specs de red caída → 5 passed. Sin hallazgos.
 Verificación de rutas de Testing: hashes → `docs/test-reports/fix-auth-network-error-iter-2.md` → OK.
+
+### 2026-12-11 · Orchestrator · Integración de `fix/auth-network-error` (PR #51)
+Commit `f5cf788` (Gitleaks `--staged` → no leaks found); PR #51 → `develop`; CI run 48766765080 → success.
