@@ -339,9 +339,20 @@ Además, a mano: consola del navegador sin violaciones de CSP en login, registro
 - Supabase: [CLI `db push`](https://supabase.com/docs/reference/cli/supabase-db-push) · [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls) · [SMTP](https://supabase.com/docs/guides/auth/auth-smtp) · [Pausa del plan Free](https://supabase.com/docs/guides/platform/free-plan-pausing) · [Backups](https://supabase.com/docs/guides/platform/backups)
 - Vercel: [Git en `vercel.json`](https://vercel.com/docs/project-configuration/git-configuration) · [Ajustes del proyecto e Ignored Build Step](https://vercel.com/docs/project-configuration/project-settings) · [Regiones](https://vercel.com/docs/functions/configuring-functions/region) · [Deployment Protection](https://vercel.com/docs/deployment-protection) · [Variables de entorno](https://vercel.com/docs/environment-variables) · [Variables de sistema (`VERCEL_ENV`)](https://vercel.com/docs/environment-variables/system-environment-variables) · [Node.js](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions) · [Instant Rollback](https://vercel.com/docs/instant-rollback) · [Logs](https://vercel.com/docs/logs/runtime)
 
-## 15. Modo demo (etapa 12): pasos pendientes para producción
+## 15. Modo demo (etapa 12): configuración en producción
 
-> **Estado (10/12/2026): NO aplicado en producción.** Nada de este apartado se ha ejecutado contra el proyecto de Supabase de producción ni contra Vercel. Requiere la autorización explícita del usuario y se hará después de integrar la etapa 12 en `main` ([ROADMAP](ROADMAP.md), etapa 12). Hasta entonces, en producción el botón «Probar demo» muestra «El modo demo no está disponible en este momento…» (usuarios anónimos desactivados) y la RPC `create_demo_data` no existe.
+> **Estado (11/12/2026): pasos 1 a 3 aplicados en el Supabase de producción; el código aún no está desplegado.** Los ejecutó el Orchestrator el 11/12/2026 con la autorización explícita del usuario. Evidencia:
+>
+> - **Paso 1**: `npx supabase db push --remote=<ref> --dry-run` listó solo `20261210120000_demo_mode.sql`; después, `npx supabase db push --remote=<ref> --yes` la aplicó.
+> - **Paso 2** (consultas de solo lectura): `cron.job` tiene `purge-expired-demo-users` con `17 * * * *`, `select private.purge_expired_demo_users()`, usuario `postgres` y activa. `public.create_demo_data` es `SECURITY DEFINER`, con `EXECUTE` para `authenticated` y sin él para `anon`; `private.purge_expired_demo_users` es `SECURITY DEFINER`, sin `EXECUTE` para `anon` ni `authenticated`. Datos sin cambios: 1 usuario, 0 anónimos, 9 suscripciones y 33 pagos.
+> - **Paso 3**: configuración mínima temporal fuera del repositorio que solo declara `auth.enable_anonymous_sign_ins = true` y `auth.rate_limit.anonymous_users = 30`. `config diff` antes: 1 actualización (`enable_anonymous_sign_ins` false → true; el límite de 30 ya era el valor remoto). `config push --yes`: «1 property pushed». `config diff` después: 0 actualizaciones. La carpeta temporal se borró.
+>
+> **Pendiente**:
+>
+> - Desplegar el código del modo demo, que todavía no está en `main`: lo integrará el propietario con el merge manual del PR #49 (`develop` → `main`). Hasta entonces la aplicación de producción no muestra el botón «Probar demo».
+> - Después del despliegue, comprobar a mano el flujo «Probar demo» en producción (final del paso 3) y la primera ejecución de la tarea en `cron.job_run_details` (consulta del paso 2).
+>
+> Ninguna de esas comprobaciones se ha hecho todavía: el modo demo **no está verificado en producción**.
 
 El modo demo (ADR-15, ARCHITECTURE §15) necesita tres cosas en el proyecto de Supabase de producción, en este orden:
 
@@ -374,6 +385,6 @@ Equivalente en el panel: Authentication → Sign In / Providers → **Allow anon
 Notas:
 
 - **Límite de tasa y Vercel (riesgo conocido, aceptado para el portafolio)**: `signInAnonymously` se llama desde una Server Action, así que la IP que ve Supabase Auth es la de la función de Vercel, no la del visitante. En la práctica el límite de 30 por hora funciona como un **tope global** de demos nuevas por hora (protege el plan Free, pero un abuso puede agotarlo y dejar el modo demo sin servicio durante una hora); si se queda corto, se puede subir en Rate Limits. Al superarlo, el botón muestra «Se han iniciado demasiadas demos en poco tiempo…».
-- **Decisión pendiente antes de activarlo en producción**: mantener este diseño o adoptar una de las dos alternativas, que exigen cambios de código: (a) llamar a `signInAnonymously` desde el **cliente** (navegador), para que el límite se cuente por la IP del visitante (la CSP ya permite el origen de Supabase en `connect-src`; la carga de datos seguiría siendo la RPC); o (b) activar **CAPTCHA** en Supabase Auth (Turnstile o hCaptcha), que frena abusos por visitante pero exige enviar `captchaToken` desde la app y añadir el dominio del proveedor a la CSP (§5.1: no activar CAPTCHA sin ese cambio de código). Hoy no se usa ninguna de las dos.
+- **Alternativas al diseño actual**: los usuarios anónimos se activaron en producción (11/12/2026) con este diseño, así que el límite cuenta la IP de Vercel. Más adelante se puede adoptar una de las dos alternativas, que exigen cambios de código: (a) llamar a `signInAnonymously` desde el **cliente** (navegador), para que el límite se cuente por la IP del visitante (la CSP ya permite el origen de Supabase en `connect-src`; la carga de datos seguiría siendo la RPC); o (b) activar **CAPTCHA** en Supabase Auth (Turnstile o hCaptcha), que frena abusos por visitante pero exige enviar `captchaToken` desde la app y añadir el dominio del proveedor a la CSP (§5.1: no activar CAPTCHA sin ese cambio de código). Hoy no se usa ninguna de las dos.
 - **Limpieza**: los usuarios anónimos de más de 24 h y sus datos se borran cada hora. Las cuentas registradas (incluida la cuenta demo de §8, que no es anónima) nunca se tocan.
 - **Vuelta atrás**: desactivar **Allow anonymous sign-ins** basta para cerrar el modo demo sin tocar el esquema; la migración se conserva (§11: las migraciones se corrigen hacia delante).
