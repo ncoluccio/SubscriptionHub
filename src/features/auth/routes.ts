@@ -13,6 +13,14 @@ export const RESET_PASSWORD_PATH = "/reset-password";
 export const AUTH_CONFIRM_PATH = "/auth/confirm";
 export const SIGN_OUT_PATH = "/auth/signout";
 
+/**
+ * Campo del formulario de cierre de sesión que elige el destino. Solo admite
+ * `SIGN_OUT_TO_REGISTER` («Crear una cuenta» del aviso de modo demo, etapa 12); cualquier
+ * otro valor lleva al login.
+ */
+export const SIGN_OUT_NEXT_PARAM = "next";
+export const SIGN_OUT_TO_REGISTER = "register";
+
 /** Nombre del parámetro que conserva el destino interno al pedir el login. */
 export const NEXT_PARAM = "next";
 
@@ -97,4 +105,14 @@ export function isSameOriginRequest(origin: string | null, host: string | null):
   } catch {
     return false;
   }
+}
+
+/**
+ * Destino tras cerrar la sesión (`POST /auth/signout`): el registro si el formulario lo pide
+ * con `SIGN_OUT_TO_REGISTER` («Crear una cuenta» desde el modo demo) y, en cualquier otro
+ * caso, el login con el aviso de sesión cerrada. Lista cerrada: nunca se redirige a un valor
+ * enviado por el cliente.
+ */
+export function getSignOutRedirectPath(next: unknown): string {
+  return next === SIGN_OUT_TO_REGISTER ? REGISTER_PATH : `${LOGIN_PATH}?notice=signed-out`;
 }

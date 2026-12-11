@@ -18,6 +18,7 @@ Cada etapa se completa con el ciclo Develop → Testing de [AGENT_WORKFLOW.md](A
 | 9 | QA y seguridad | Completada |
 | 10 | Publicación | Completada |
 | 11 | Entrega | Completada (preparada para entregar; formulario pendiente del usuario) |
+| 12 | Modo demo (portafolio) | Completada en `develop` (publicación en producción pendiente) |
 
 ---
 
@@ -212,3 +213,21 @@ Criterios de aceptación:
 - [x] `DEVELOPMENT_LOG.md` completo con todas las ejecuciones reales e informes en `docs/test-reports/`.
 - [x] `ROADMAP.md` con todas las etapas cerradas.
 - [x] Comprobaciones finales en verde.
+
+## Etapa 12 — Modo demo (portafolio)
+
+**Objetivo**: que cualquier visitante pruebe la aplicación en un clic, sin registrarse, con datos de ejemplo propios y aislados. Petición del usuario posterior a la entrega (issue #45).
+
+**Rama**: `feature/12-demo-mode` (desde `develop`; se integra en `develop` mediante PR con CI en verde tras PASS y Quality Gates). La publicación en producción (integrar en `main`, activar los usuarios anónimos y aplicar la migración en el Supabase de producción) requiere autorización explícita del usuario y se hará después de la evaluación de Speed Paradigm.
+
+**Estado**: criterios cumplidos (2026-12-10). Testing `PASS` (iteración 4; las iteraciones 3 y 4 corrigieron un test intermitente de contraste detectado por la CI del PR #46). Riesgo conocido aceptado: el límite de tasa de usuarios anónimos se cuenta contra la IP de Vercel (DEPLOYMENT §15, SECURITY_REVIEW §12); antes de publicar, decidir entre mantenerlo, crear la sesión desde el cliente o activar CAPTCHA. **No publicado en producción**: requiere autorización del usuario (migración, configuración de Auth e integración en `main`).
+
+Criterios de aceptación:
+- [x] Botón «Probar demo» en el login: crea una sesión anónima de Supabase (`signInAnonymously`) y lleva al dashboard con datos de ejemplo (categorías, suscripciones en distintos estados y ciclos, pagos) con fechas relativas al día actual.
+- [x] La carga de datos de ejemplo solo funciona para usuarios anónimos, es idempotente y no puede afectar a otros usuarios; cada usuario demo ve solo sus datos (RLS existente).
+- [x] Aviso visible de modo demo en la aplicación (datos temporales, se eliminan a las 24 h).
+- [x] Limpieza automática programada de los usuarios anónimos con más de 24 h (y sus datos, en cascada); no afecta a usuarios registrados; no ejecutable por `anon` ni `authenticated`.
+- [x] Sin `service_role`; límite de tasa de creación de usuarios anónimos configurado.
+- [x] Pruebas: unitarias, integración (aislamiento, idempotencia, rechazo a no anónimos, limpieza), pgTAP (funciones y privilegios) y E2E del flujo demo.
+- [x] Documentación: README, ARCHITECTURE, DEPLOYMENT (pasos para producción), SECURITY_REVIEW y decisión de arquitectura.
+- [x] Quality Gates completos en verde.

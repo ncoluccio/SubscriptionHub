@@ -14,11 +14,12 @@ export const metadata: Metadata = { title: "Nueva contraseña · SubscriptionHub
 /**
  * Solo muestra el formulario si hay una sesión válida verificada en el servidor (la
  * que abre `/auth/confirm` con el enlace de recuperación). Sin ella, el enlace se
- * considera inválido, usado o caducado.
+ * considera inválido, usado o caducado. Una sesión demo (usuario anónimo, etapa 12) no es
+ * una sesión de recuperación: no tiene contraseña que cambiar.
  */
 async function ResetPasswordContent() {
   const user = await getCurrentUser();
-  if (!user) {
+  if (!user || user.isAnonymous) {
     return (
       <div className="flex flex-col gap-5">
         <FormAlert variant="error" message={AUTH_ERROR_MESSAGES.linkInvalid} />

@@ -7,23 +7,26 @@ import { MobileNav } from "./mobile-nav";
 import { ThemeToggle } from "./theme-toggle";
 
 interface AppShellProps {
-  /** Email del usuario autenticado (ya verificado en el servidor). */
-  email: string;
+  /** Nombre visible del usuario verificado en el servidor: su email o «Usuario demo» (etapa 12). */
+  userLabel: string;
   /** Menú de usuario de la cabecera. */
   userMenu: ReactNode;
   /** Acción de cierre de sesión (barra lateral y menú móvil). */
   logout: ReactNode;
+  /** Aviso bajo la cabecera (modo demo, etapa 12) o `null`. */
+  notice?: ReactNode;
   children: ReactNode;
 }
 
 /**
  * Estructura de las páginas autenticadas: barra lateral fija en escritorio (marca,
  * navegación con la sección activa y cierre de sesión), cabecera con la sección actual, el
- * selector de tema, el email y el menú de usuario, y menú móvil accesible (panel lateral).
+ * selector de tema, el email (o «Usuario demo») y el menú de usuario, el aviso de modo demo si
+ * la sesión es anónima (etapa 12) y menú móvil accesible (panel lateral).
  * La barra lateral no es colapsable: con cuatro secciones y 16 rem de ancho no compensa la
  * complejidad (estado persistente, tooltips, foco); por debajo de `md` se usa el menú móvil.
  */
-export function AppShell({ email, userMenu, logout, children }: AppShellProps) {
+export function AppShell({ userLabel, userMenu, logout, notice = null, children }: AppShellProps) {
   return (
     <div className="flex min-h-full flex-1">
       <a
@@ -53,12 +56,13 @@ export function AppShell({ email, userMenu, logout, children }: AppShellProps) {
           <CurrentSection className="min-w-0" />
           <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
             <ThemeToggle />
-            <span className="hidden max-w-56 truncate text-sm text-muted-foreground lg:inline" title={email}>
-              {email}
+            <span className="hidden max-w-56 truncate text-sm text-muted-foreground lg:inline" title={userLabel}>
+              {userLabel}
             </span>
             {userMenu}
           </div>
         </header>
+        {notice}
         <main id="contenido" tabIndex={-1} className="flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>
